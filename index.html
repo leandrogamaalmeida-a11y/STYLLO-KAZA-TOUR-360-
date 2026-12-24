@@ -528,7 +528,23 @@
           const canvas = document.createElement('canvas');
           canvas.width = Math.round(img.width * scale);
           canvas.height = Math.round(img.height * scale);
-          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          // Match left and right edges on 360 equirectangular exports so re-encoding does not create a seam
+          const w = canvas.width, h = canvas.height;
+          if (w > 4 && h > 4) {
+            const l = ctx.getImageData(0, 0, 1, h);
+            const r = ctx.getImageData(w - 1, 0, 1, h);
+            const avg = ctx.createImageData(1, h);
+            for (let i = 0; i < avg.data.length; i += 4) {
+              avg.data[i] = (l.data[i] + r.data[i]) >> 1;
+              avg.data[i + 1] = (l.data[i + 1] + r.data[i + 1]) >> 1;
+              avg.data[i + 2] = (l.data[i + 2] + r.data[i + 2]) >> 1;
+              avg.data[i + 3] = 255;
+            }
+            ctx.putImageData(avg, 0, 0);
+            ctx.putImageData(avg, w - 1, 0);
+          }
           canvas.toBlob((blob) => {
             if (!blob) return reject(new Error('Falha ao comprimir imagem'));
             resolve(blob);
@@ -694,6 +710,14 @@
 
       const geometry = new THREE.SphereGeometry(500, 128, 96);
       geometry.scale(-1, 1, 1);
+      // Align equirectangular UV seam with theta=0 (lon=0) to avoid seam artifact in Three.js r128
+      const uvAttr = geometry.attributes.uv;
+      for (let i = 0; i < uvAttr.count; i++) {
+        let u = uvAttr.getX(i) + 0.25;
+        if (u > 1) u -= 1;
+        uvAttr.setX(i, u);
+      }
+      uvAttr.needsUpdate = true;
 
       const hotspotElements = new Map();
 
@@ -724,6 +748,29 @@
           texture.anisotropy = state.renderer.capabilities.getMaxAnisotropy();
           if ('SRGBColorSpace' in THREE) texture.colorSpace = THREE.SRGBColorSpace;
           else texture.encoding = THREE.sRGBEncoding;
+
+          // Blend a 1px seam on the equirectangular wrap boundary to eliminate visible stitching
+          const img = texture.image;
+          if (img && img.width && img.height) {
+            const sc = document.createElement('canvas');
+            sc.width = img.width;
+            sc.height = img.height;
+            const sctx = sc.getContext('2d');
+            sctx.drawImage(img, 0, 0);
+            const leftCol = sctx.getImageData(0, 0, 1, img.height);
+            const rightCol = sctx.getImageData(img.width - 1, 0, 1, img.height);
+            const blended = sctx.createImageData(1, img.height);
+            for (let i = 0; i < blended.data.length; i += 4) {
+              blended.data[i] = (leftCol.data[i] + rightCol.data[i]) >> 1;
+              blended.data[i + 1] = (leftCol.data[i + 1] + rightCol.data[i + 1]) >> 1;
+              blended.data[i + 2] = (leftCol.data[i + 2] + rightCol.data[i + 2]) >> 1;
+              blended.data[i + 3] = 255;
+            }
+            sctx.putImageData(blended, 0, 0);
+            sctx.putImageData(blended, img.width - 1, 0);
+            texture.image = sc;
+            texture.needsUpdate = true;
+          }
 
           const material = new THREE.MeshBasicMaterial({ map: texture });
           if (state.mesh) {
