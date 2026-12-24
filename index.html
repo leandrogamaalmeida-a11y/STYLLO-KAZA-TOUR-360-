@@ -725,13 +725,52 @@
           if ('SRGBColorSpace' in THREE) texture.colorSpace = THREE.SRGBColorSpace;
           else texture.encoding = THREE.sRGBEncoding;
 
-          const material = new THREE.MeshBasicMaterial({ map: texture });
+          const imgW = texture.image?.width || 2;
+          const imgH = texture.image?.height || 1;
+          const aspect = imgW / imgH;
+          // Se a imagem não for exatamente 2:1 (ex.: recortada no topo/base), compensa o mapeamento vertical
+          // para não puxar o teto/LED em direção ao polo (efeito de bico/boleado).
+          const vScale = aspect > 2.01 ? (aspect / 2.0) : 1.0;
+
+          const material = new THREE.ShaderMaterial({
+            side: THREE.BackSide,
+            depthWrite: false,
+            uniforms: {
+              tEquirect: { value: texture },
+              uVScale: { value: vScale }
+            },
+            vertexShader: `
+              varying vec3 vWorldDirection;
+              void main() {
+                vWorldDirection = position;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+              }
+            `,
+            fragmentShader: `
+              #define PI 3.14159265359
+              uniform sampler2D tEquirect;
+              uniform float uVScale;
+              varying vec3 vWorldDirection;
+              void main() {
+                vec3 dir = normalize(vWorldDirection);
+                // Projeção equiretangular exata por pixel (sem distorção de vértice da esfera)
+                float u = atan(dir.z, dir.x) / (2.0 * PI) + 0.5;
+                float lat = asin(clamp(dir.y, -1.0, 1.0));
+                float v = (lat / PI) * uVScale + 0.5;
+                vec2 uv = vec2(fract(u), clamp(v, 0.001, 0.999));
+                gl_FragColor = texture2D(tEquirect, uv);
+              }
+            `
+          });
+
           if (state.mesh) {
+            state.mesh.material.uniforms?.tEquirect?.value?.dispose();
             state.mesh.material.map?.dispose();
             state.mesh.material.dispose();
             state.scene.remove(state.mesh);
           }
-          state.mesh = new THREE.Mesh(geometry, material);
+          const skyGeo = new THREE.SphereGeometry(500, 64, 48);
+          state.mesh = new THREE.Mesh(skyGeo, material);
           state.scene.add(state.mesh);
         });
       };
