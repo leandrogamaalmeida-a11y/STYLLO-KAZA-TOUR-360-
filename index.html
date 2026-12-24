@@ -692,14 +692,8 @@
       else state.renderer.outputEncoding = THREE.sRGBEncoding;
       containerEl.prepend(state.renderer.domElement);
 
-      const geometry = new THREE.SphereGeometry(500, 128, 96);
-      // Invert winding via FrontSide on BackSide/DoubleSide while keeping UVs un-mirrored horizontally
+      const geometry = new THREE.SphereGeometry(500, 192, 144);
       geometry.scale(-1, 1, 1);
-      const uv = geometry.attributes.uv;
-      for (let i = 0; i < uv.count; i++) {
-        uv.setX(i, 1 - uv.getX(i));
-      }
-      uv.needsUpdate = true;
 
       const hotspotElements = new Map();
 
@@ -724,9 +718,8 @@
         new THREE.TextureLoader().load(url, (texture) => {
           texture.wrapS = THREE.RepeatWrapping;
           texture.wrapT = THREE.ClampToEdgeWrapping;
-          texture.flipY = true;
-          texture.generateMipmaps = false;
-          texture.minFilter = THREE.LinearFilter;
+          texture.generateMipmaps = true;
+          texture.minFilter = THREE.LinearMipmapLinearFilter;
           texture.magFilter = THREE.LinearFilter;
           texture.anisotropy = state.renderer.capabilities.getMaxAnisotropy();
           if ('SRGBColorSpace' in THREE) texture.colorSpace = THREE.SRGBColorSpace;
