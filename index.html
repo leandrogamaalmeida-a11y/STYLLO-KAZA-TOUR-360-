@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Styllo Kaza — Painel de Gestão & Tour 360°</title>
 
+  <meta name="theme-color" content="#0A0A0C" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Styllo 360°" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
+
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet" />
@@ -188,7 +196,7 @@
     <div class="w-full max-w-md bg-surface border border-white/10 rounded-2xl p-8 shadow-2xl">
       <div class="text-center mb-6">
         <h1 class="font-serif text-2xl text-stone-100">Acesso ao Projeto</h1>
-        <p id="login-project-subtitle" class="text-sm text-stone-400 mt-1">Informe seu login e senha para acessar o tour 360°.</p>
+        <p id="login-project-subtitle" class="text-sm text-stone-400 mt-1"></p>
       </div>
       <form onsubmit="handleClientLogin(event)" class="space-y-4">
         <div>
@@ -200,7 +208,7 @@
           <input id="login-pass" type="password" required class="w-full bg-obsidian border border-white/10 rounded-xl px-4 py-2.5 text-sm text-stone-100 focus:outline-none focus:border-gold-500" />
         </div>
         <p id="login-error" class="hidden text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">Acesso negado ou cliente desativado.</p>
-        <button type="submit" class="w-full bg-gold-500 hover:bg-gold-400 text-obsidian font-semibold py-3 rounded-xl transition text-sm">Entrar no Tour 360°</button>
+        <button type="submit" class="w-full bg-gold-500 hover:bg-gold-400 text-obsidian font-semibold py-3 rounded-xl transition text-sm">Entrar</button>
       </form>
     </div>
   </div>
@@ -708,11 +716,15 @@
         setCameraView(initialLon, initialLat);
 
         new THREE.TextureLoader().load(url, (texture) => {
-          texture.anisotropy = state.renderer.capabilities.getMaxAnisotropy();
-          texture.minFilter = THREE.LinearMipmapLinearFilter;
+          texture.wrapS = THREE.RepeatWrapping;
+          texture.wrapT = THREE.ClampToEdgeWrapping;
+          texture.generateMipmaps = false;
+          texture.minFilter = THREE.LinearFilter;
           texture.magFilter = THREE.LinearFilter;
+          texture.anisotropy = state.renderer.capabilities.getMaxAnisotropy();
           if ('SRGBColorSpace' in THREE) texture.colorSpace = THREE.SRGBColorSpace;
           else texture.encoding = THREE.sRGBEncoding;
+
           const material = new THREE.MeshBasicMaterial({ map: texture });
           if (state.mesh) {
             state.mesh.material.map?.dispose();
@@ -1192,7 +1204,7 @@
         document.getElementById('admin-view').classList.add('hidden');
         document.getElementById('login-view').classList.remove('hidden');
         const found = projects.find(p => p.slug === tourSlug);
-        if (found) document.getElementById('login-project-subtitle').textContent = `${found.projectName} — Informe seu login e senha.`;
+        if (found) document.getElementById('login-project-subtitle').textContent = found.projectName;
       } else {
         renderProjects();
       }
