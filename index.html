@@ -676,7 +676,7 @@
     function createPanoramaViewer(containerEl, hotspotsLayerEl, onCanvasClick, enableGaze = false) {
       const state = {
         scene: new THREE.Scene(),
-        camera: new THREE.PerspectiveCamera(75, containerEl.clientWidth / (containerEl.clientHeight || 1), 0.1, 1200),
+        camera: new THREE.PerspectiveCamera(62, containerEl.clientWidth / (containerEl.clientHeight || 1), 0.1, 1200),
         renderer: new THREE.WebGLRenderer({ antialias: true }),
         mesh: null, isDragging: false, startX: 0, startY: 0,
         lon: 0, lat: 0, targetLon: 0, targetLat: 0,
@@ -862,7 +862,7 @@
         state.rafId = requestAnimationFrame(animate);
         state.lon += (state.targetLon - state.lon) * 0.12;
         state.lat += (state.targetLat - state.lat) * 0.12;
-        state.lat = Math.max(-85, Math.min(85, state.lat));
+        state.lat = Math.max(-65, Math.min(65, state.lat));
         const phi = THREE.MathUtils.degToRad(90 - state.lat), theta = THREE.MathUtils.degToRad(state.lon);
         state.camera.up.set(0, 1, 0);
         state.camera.lookAt(500 * Math.sin(phi) * Math.cos(theta), 500 * Math.cos(phi), 500 * Math.sin(phi) * Math.sin(theta));
@@ -911,7 +911,7 @@
       dom.addEventListener('touchstart', (e) => onDown(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
       dom.addEventListener('touchmove', (e) => onMove(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
       dom.addEventListener('touchend', onUp);
-      dom.addEventListener('wheel', (e) => { state.camera.fov = Math.max(45, Math.min(95, state.camera.fov + e.deltaY * 0.04)); state.camera.updateProjectionMatrix(); }, { passive: true });
+      dom.addEventListener('wheel', (e) => { state.camera.fov = Math.max(40, Math.min(78, state.camera.fov + e.deltaY * 0.04)); state.camera.updateProjectionMatrix(); }, { passive: true });
 
       const onResize = () => { if (containerEl.clientWidth && containerEl.clientHeight) state.renderer.setSize(containerEl.clientWidth, containerEl.clientHeight); };
       window.addEventListener('resize', onResize);
@@ -1182,7 +1182,7 @@
     function handleOrientation(e) {
       if (!clientViewer?.state.gyroEnabled) return;
       if (e.alpha !== null) clientViewer.state.targetLon = -e.alpha;
-      if (e.beta !== null) clientViewer.state.targetLat = Math.max(-85, Math.min(85, e.beta - 90));
+      if (e.beta !== null) clientViewer.state.targetLat = Math.max(-65, Math.min(65, e.beta - 90));
     }
     function toggleFullscreen() {
       const el = document.getElementById('viewer-container');
