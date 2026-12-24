@@ -693,7 +693,13 @@
       containerEl.prepend(state.renderer.domElement);
 
       const geometry = new THREE.SphereGeometry(500, 128, 96);
+      // Invert winding via FrontSide on BackSide/DoubleSide while keeping UVs un-mirrored horizontally
       geometry.scale(-1, 1, 1);
+      const uv = geometry.attributes.uv;
+      for (let i = 0; i < uv.count; i++) {
+        uv.setX(i, 1 - uv.getX(i));
+      }
+      uv.needsUpdate = true;
 
       const hotspotElements = new Map();
 
@@ -716,8 +722,9 @@
         setCameraView(initialLon, initialLat);
 
         new THREE.TextureLoader().load(url, (texture) => {
-          texture.wrapS = THREE.ClampToEdgeWrapping;
+          texture.wrapS = THREE.RepeatWrapping;
           texture.wrapT = THREE.ClampToEdgeWrapping;
+          texture.flipY = true;
           texture.generateMipmaps = false;
           texture.minFilter = THREE.LinearFilter;
           texture.magFilter = THREE.LinearFilter;
@@ -864,6 +871,7 @@
         state.lat += (state.targetLat - state.lat) * 0.12;
         state.lat = Math.max(-85, Math.min(85, state.lat));
         const phi = THREE.MathUtils.degToRad(90 - state.lat), theta = THREE.MathUtils.degToRad(state.lon);
+        state.camera.up.set(0, 1, 0);
         state.camera.lookAt(500 * Math.sin(phi) * Math.cos(theta), 500 * Math.cos(phi), 500 * Math.sin(phi) * Math.sin(theta));
         const w = containerEl.clientWidth, h = containerEl.clientHeight;
         if (state.vrMode) {
