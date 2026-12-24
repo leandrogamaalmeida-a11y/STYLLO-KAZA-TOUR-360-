@@ -39,6 +39,7 @@
 
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <style>
     body { background-color: #0A0A0C; color: #F4F4F5; font-family: 'Inter', sans-serif; overflow-x: hidden; }
@@ -383,6 +384,102 @@
     const DB_NAME = 'styllokaza_db_v1';
     const STORE_NAME = 'projects';
     const ACCESS_LOG_KEY = 'styllokaza_access_logs_v1';
+
+    // === SINCRONIZAÇÃO NA NUVEM (SUPABASE) ===
+    // Cole sua Project URL e anon key abaixo para sincronizar projetos entre notebook, celular e tablet.
+    const SUPABASE_URL = '';
+    const SUPABASE_ANON_KEY = '';
+    const SUPABASE_BUCKET = 'styllokaza-media';
+    const SUPABASE_TABLE = 'styllokaza_projects';
+    let supaClient = null;
+    if (window.supabase && SUPABASE_URL && SUPABASE_ANON_KEY) {
+      supaClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    }
+
+    async function uploadBlobToCloud(path, blob) {
+      if (!supaClient || !blob) return null;
+      const { error } = await supaClient.storage.from(SUPABASE_BUCKET).upload(path, blob, {
+        upsert: true,
+        contentType: blob.type || 'image/jpeg'
+      });
+      if (error) return null;
+      const { data } = supaClient.storage.from(SUPABASE_BUCKET).getPublicUrl(path);
+      return data?.publicUrl || null;
+    }
+
+    async function syncProjectToCloud(project) {
+      if (!supaClient) return;
+      try {
+        const scenesPayload = [];
+        for (const s of (project.scenes || [])) {
+          let imageUrl = s.imageUrl || null;
+          if (!imageUrl && s.blob) {
+            imageUrl = await uploadBlobToCloud(`${project.id}/scenes/${s.id}.jpg`, s.blob);
+            if (imageUrl) s.imageUrl = imageUrl;
+          }
+          scenesPayload.push({
+            id: s.id, name: s.name, imageUrl,
+            hotspots: s.hotspots || [],
+            initialLon: s.initialLon ?? 0,
+            initialLat: s.initialLat ?? 0
+          });
+        }
+        const rendersPayload = [];
+        for (const r of (project.renders || [])) {
+          let imageUrl = r.imageUrl || null;
+          if (!imageUrl && r.blob) {
+            imageUrl = await uploadBlobToCloud(`${project.id}/renders/${r.id}.jpg`, r.blob);
+            if (imageUrl) r.imageUrl = imageUrl;
+          }
+          rendersPayload.push({ id: r.id, name: r.name, imageUrl });
+        }
+        const payload = {
+          id: project.id,
+          slug: project.slug,
+          client_name: project.clientName,
+          project_name: project.projectName,
+          login: project.login,
+          password: project.password,
+          active: project.active !== false,
+          created_at: project.createdAt || Date.now(),
+          data: { scenes: scenesPayload, renders: rendersPayload }
+        };
+        await supaClient.from(SUPABASE_TABLE).upsert(payload);
+      } catch (err) {
+        console.warn('Falha ao sincronizar com Supabase:', err);
+      }
+    }
+
+    async function deleteProjectFromCloud(id) {
+      if (!supaClient) return;
+      try {
+        await supaClient.from(SUPABASE_TABLE).delete().eq('id', id);
+      } catch (err) {
+        console.warn('Falha ao excluir no Supabase:', err);
+      }
+    }
+
+    async function loadProjectsFromCloud() {
+      if (!supaClient) return null;
+      try {
+        const { data, error } = await supaClient.from(SUPABASE_TABLE).select('*').order('created_at', { ascending: false });
+        if (error || !data) return null;
+        return data.map(row => ({
+          id: row.id,
+          slug: row.slug,
+          clientName: row.client_name,
+          projectName: row.project_name,
+          login: row.login,
+          password: row.password,
+          active: row.active !== false,
+          createdAt: row.created_at || 0,
+          scenes: (row.data?.scenes || []).map(s => ({ ...s, blob: null })),
+          renders: (row.data?.renders || []).map(r => ({ ...r, blob: null }))
+        }));
+      } catch {
+        return null;
+      }
+    }
     const GAZE_DWELL_MS = 1200;
     const GAZE_CIRCUMFERENCE = 94.25;
 
@@ -500,22 +597,24 @@
 
     async function putProjectToDB(project) {
       const db = await openDB();
-      return new Promise((resolve, reject) => {
+      await new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
         tx.objectStore(STORE_NAME).put(project);
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
       });
+      await syncProjectToCloud(project);
     }
 
     async function deleteProjectFromDB(id) {
       const db = await openDB();
-      return new Promise((resolve, reject) => {
+      await new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
         tx.objectStore(STORE_NAME).delete(id);
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
       });
+      await deleteProjectFromCloud(id);
     }
 
     function compressImageFile(file, maxWidth = 4096, quality = 0.92) {
@@ -708,14 +807,22 @@
         state.lat = lat; state.targetLat = lat;
       };
 
-      const loadBlob = (blob, initialLon = 0, initialLat = 0) => {
-        if (state.currentObjectUrl) URL.revokeObjectURL(state.currentObjectUrl);
-        const url = URL.createObjectURL(blob);
-        state.currentObjectUrl = url;
+      const loadBlob = (blobOrUrl, initialLon = 0, initialLat = 0) => {
+        if (state.currentObjectUrl) { URL.revokeObjectURL(state.currentObjectUrl); state.currentObjectUrl = null; }
+        let url = '';
+        if (typeof blobOrUrl === 'string') {
+          url = blobOrUrl;
+        } else if (blobOrUrl) {
+          url = URL.createObjectURL(blobOrUrl);
+          state.currentObjectUrl = url;
+        }
+        if (!url) return;
         state.gazeTargetId = null; state.gazeStartTime = 0; state.gazeTriggered = false;
         setCameraView(initialLon, initialLat);
 
-        new THREE.TextureLoader().load(url, (texture) => {
+        const texLoader = new THREE.TextureLoader();
+        texLoader.setCrossOrigin('anonymous');
+        texLoader.load(url, (texture) => {
           texture.wrapS = THREE.RepeatWrapping;
           texture.wrapT = THREE.ClampToEdgeWrapping;
           texture.generateMipmaps = true;
@@ -730,7 +837,7 @@
           const aspect = imgW / imgH;
           // Se a imagem não for exatamente 2:1 (ex.: recortada no topo/base), compensa o mapeamento vertical
           // para não puxar o teto/LED em direção ao polo (efeito de bico/boleado).
-          const vScale = aspect > 2.01 ? (aspect / 2.0) : 1.0;
+          const vScale = (aspect > 2.01 ? (aspect / 2.0) : 1.0) * 1.06;
 
           const material = new THREE.ShaderMaterial({
             side: THREE.BackSide,
@@ -1065,11 +1172,11 @@
 
       const active = p.scenes.find(s => s.id === editingSceneId);
       const camInfo = document.getElementById('initial-camera-info');
-      if (active?.blob) {
+      if (active?.blob || active?.imageUrl) {
         const lon = active.initialLon ?? 0;
         const lat = active.initialLat ?? 0;
         camInfo.textContent = (active.initialLon !== undefined) ? `Salvo: ${lon}° / ${lat}°` : 'Padrão: 0° / 0°';
-        editorViewer.loadBlob(active.blob, lon, lat);
+        editorViewer.loadBlob(active.blob || active.imageUrl, lon, lat);
         editorViewer.setHotspots((active.hotspots || []).map(h => ({
           ...h,
           onClick: () => { if (!h.targetSceneId) return; editingSceneId = h.targetSceneId; refreshEditor(); }
@@ -1090,7 +1197,7 @@
       `).join('');
 
       document.getElementById('editor-renders-list').innerHTML = (p.renders || []).map(r => {
-        const url = r.blob ? URL.createObjectURL(r.blob) : '';
+        const url = r.blob ? URL.createObjectURL(r.blob) : (r.imageUrl || '');
         return `
           <div class="relative group rounded-lg overflow-hidden border border-white/10 aspect-square">
             <img src="${url}" class="w-full h-full object-cover" />
@@ -1161,7 +1268,7 @@
       if (project.scenes?.length) loadClientScene(project.scenes[0].id);
 
       document.getElementById('client-gallery-grid').innerHTML = (project.renders || []).map(r => {
-        const url = r.blob ? URL.createObjectURL(r.blob) : '';
+        const url = r.blob ? URL.createObjectURL(r.blob) : (r.imageUrl || '');
         return `<div onclick="document.getElementById('lightbox-img').src='${url}'; document.getElementById('lightbox').classList.remove('hidden')" class="cursor-zoom-in rounded-2xl overflow-hidden border border-white/10 bg-surface aspect-video"><img src="${url}" class="w-full h-full object-cover" /></div>`;
       }).join('');
       lucide.createIcons();
@@ -1172,9 +1279,9 @@
       fade.style.opacity = '1';
       setTimeout(() => {
         const scene = activeClientProject.scenes.find(s => s.id === sceneId);
-        if (!scene?.blob) { fade.style.opacity = '0'; return; }
+        if (!scene?.blob && !scene?.imageUrl) { fade.style.opacity = '0'; return; }
         document.getElementById('current-scene-title').textContent = scene.name;
-        clientViewer.loadBlob(scene.blob, scene.initialLon ?? 0, scene.initialLat ?? 0);
+        clientViewer.loadBlob(scene.blob || scene.imageUrl, scene.initialLon ?? 0, scene.initialLat ?? 0);
         clientViewer.setHotspots((scene.hotspots || []).map(h => ({ ...h, onClick: () => loadClientScene(h.targetSceneId) })));
         fade.style.opacity = '0';
       }, 220);
@@ -1238,7 +1345,9 @@
 
     (async function init() {
       lucide.createIcons();
-      projects = await loadProjectsFromDB();
+      const localProjects = await loadProjectsFromDB();
+      const cloudProjects = await loadProjectsFromCloud();
+      projects = (cloudProjects && cloudProjects.length) ? cloudProjects : localProjects;
       const tourSlug = new URLSearchParams(window.location.search).get('tour');
       if (tourSlug) {
         document.getElementById('admin-view').classList.add('hidden');
