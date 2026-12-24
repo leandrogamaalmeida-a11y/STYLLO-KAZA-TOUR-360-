@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Styllo Kaza — Painel de Gestão & Tour 360°</title>
 
+  <meta name="theme-color" content="#0A0A0C" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Styllo 360°" />
+  <link id="pwa-manifest" rel="manifest" href="./manifest.json" />
+  <link id="apple-icon" rel="apple-touch-icon" href="./icon-192.png" />
+
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet" />
@@ -44,9 +51,7 @@
       opacity: 0.4;
       transition: opacity 0.2s ease;
     }
-    .hotspot-pin:hover {
-      opacity: 0.75;
-    }
+    .hotspot-pin:hover { opacity: 0.75; }
     .hotspot-label {
       position: absolute;
       bottom: 100%;
@@ -58,49 +63,25 @@
     #tour-fade { transition: opacity 0.35s ease; pointer-events: none; }
 
     .gaze-reticle {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      width: 28px;
-      height: 28px;
-      border-radius: 9999px;
-      pointer-events: none;
-      z-index: 35;
-      display: none;
-      align-items: center;
-      justify-content: center;
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 28px; height: 28px; border-radius: 9999px; pointer-events: none; z-index: 35;
+      display: none; align-items: center; justify-content: center;
     }
     .gaze-reticle.active { display: flex; }
     .gaze-reticle.vr-left { left: 25%; }
     .gaze-reticle.vr-right { left: 75%; }
     .gaze-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 9999px;
-      background: #C5A059;
+      width: 8px; height: 8px; border-radius: 9999px; background: #C5A059;
       box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85), 0 0 10px rgba(197, 160, 89, 0.9);
       transition: transform 0.15s ease;
     }
-    .gaze-reticle.gazing .gaze-dot {
-      transform: scale(1.35);
-      background: #ffffff;
-    }
-    .gaze-ring-svg {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      transform: rotate(-90deg);
-    }
-    .gaze-ring-progress {
-      transition: stroke-dashoffset 0.05s linear;
-    }
+    .gaze-reticle.gazing .gaze-dot { transform: scale(1.35); background: #ffffff; }
+    .gaze-ring-svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+    .gaze-ring-progress { transition: stroke-dashoffset 0.05s linear; }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
 
-  <!-- Toast de notificações -->
   <div id="toast" class="fixed bottom-6 right-6 z-[100] hidden items-center gap-3 bg-surface border border-gold-500/40 text-stone-100 px-5 py-3 rounded-xl shadow-2xl">
     <i data-lucide="check-circle-2" class="w-5 h-5 text-gold-500"></i>
     <span id="toast-msg" class="text-sm font-medium"></span>
@@ -250,7 +231,6 @@
         <div id="tour-fade" class="absolute inset-0 bg-black opacity-0 z-10"></div>
         <div id="hotspots-layer" class="absolute inset-0 pointer-events-none z-40"></div>
 
-        <!-- Retículas de gaze (modo giroscópio / VR) -->
         <div id="gaze-reticle-single" class="gaze-reticle" aria-hidden="true">
           <svg class="gaze-ring-svg" viewBox="0 0 36 36">
             <circle cx="18" cy="18" r="15" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="2.5"></circle>
@@ -394,12 +374,16 @@
     </div>
   </div>
 
-  <!-- Lightbox de Renders -->
   <div id="lightbox" onclick="this.classList.add('hidden')" class="hidden fixed inset-0 z-[90] bg-black/95 flex items-center justify-center p-4 cursor-zoom-out">
     <img id="lightbox-img" src="" class="max-w-full max-h-[90vh] rounded-xl shadow-2xl" />
   </div>
 
   <script>
+    // ==================== SUPABASE CONFIG ====================
+    const SUPABASE_URL = window.STYLLO_SUPABASE_URL || localStorage.getItem('styllokaza_sb_url') || '';
+    const SUPABASE_ANON_KEY = window.STYLLO_SUPABASE_KEY || localStorage.getItem('styllokaza_sb_key') || '';
+    const STORAGE_BUCKET = 'tour-media';
+
     const DB_NAME = 'styllokaza_db_v1';
     const STORE_NAME = 'projects';
     const ACCESS_LOG_KEY = 'styllokaza_access_logs_v1';
@@ -411,23 +395,215 @@
     let activeClientProject = null, isAdminPreview = false;
     let editorViewer = null, clientViewer = null;
 
-    // ==================== LOGS DE ACESSO ====================
+    function hasCloudConfig() {
+      return Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+    }
+
+    function cloudHeaders(extra = {}) {
+      return {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        ...extra
+      };
+    }
+
+    function serializeProjectForCloud(p) {
+      return {
+        id: p.id,
+        slug: p.slug,
+        client_name: p.clientName,
+        project_name: p.projectName,
+        login: p.login,
+        password: p.password,
+        active: p.active !== false,
+        created_at: p.createdAt || Date.now(),
+        scenes: (p.scenes || []).map(s => ({
+          id: s.id,
+          name: s.name,
+          url: s.url || null,
+          hotspots: s.hotspots || [],
+          initialLon: s.initialLon ?? 0,
+          initialLat: s.initialLat ?? 0
+        })),
+        renders: (p.renders || []).map(r => ({
+          id: r.id,
+          name: r.name,
+          url: r.url || null
+        }))
+      };
+    }
+
+    function hydrateProjectFromCloud(row) {
+      return {
+        id: row.id,
+        slug: row.slug,
+        clientName: row.client_name,
+        projectName: row.project_name,
+        login: row.login,
+        password: row.password,
+        active: row.active !== false,
+        createdAt: row.created_at || Date.now(),
+        scenes: row.scenes || [],
+        renders: row.renders || []
+      };
+    }
+
+    async function uploadMediaToCloud(projectId, kind, fileOrBlob, ext = 'jpg') {
+      if (!hasCloudConfig()) return null;
+      const path = `${projectId}/${kind}_${Date.now()}_${Math.random().toString(16).slice(2, 7)}.${ext}`;
+      const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${STORAGE_BUCKET}/${path}`, {
+        method: 'POST',
+        headers: cloudHeaders({ 'Content-Type': fileOrBlob.type || 'image/jpeg', 'x-upsert': 'true' }),
+        body: fileOrBlob
+      });
+      if (!res.ok) return null;
+      return `${SUPABASE_URL}/storage/v1/object/public/${STORAGE_BUCKET}/${path}`;
+    }
+
+    async function fetchProjectsFromCloud() {
+      if (!hasCloudConfig()) return null;
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/tour_projects?select=*&order=created_at.desc`, {
+        headers: cloudHeaders()
+      });
+      if (!res.ok) return null;
+      const rows = await res.json();
+      return rows.map(hydrateProjectFromCloud);
+    }
+
+    async function upsertProjectToCloud(project) {
+      if (!hasCloudConfig()) return false;
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/tour_projects?on_conflict=id`, {
+        method: 'POST',
+        headers: cloudHeaders({
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=minimal'
+        }),
+        body: JSON.stringify(serializeProjectForCloud(project))
+      });
+      return res.ok;
+    }
+
+    async function deleteProjectFromCloud(id) {
+      if (!hasCloudConfig()) return false;
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/tour_projects?id=eq.${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: cloudHeaders()
+      });
+      return res.ok;
+    }
+
+    async function fetchAccessLogsFromCloud() {
+      if (!hasCloudConfig()) return null;
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/tour_access_logs?select=*&order=timestamp.desc&limit=1000`, {
+        headers: cloudHeaders()
+      });
+      if (!res.ok) return null;
+      const rows = await res.json();
+      return rows.map(r => ({
+        id: r.id,
+        projectId: r.project_id,
+        projectName: r.project_name,
+        clientName: r.client_name,
+        origin: r.origin,
+        timestamp: r.timestamp
+      }));
+    }
+
+    async function insertAccessLogToCloud(entry) {
+      if (!hasCloudConfig()) return false;
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/tour_access_logs`, {
+        method: 'POST',
+        headers: cloudHeaders({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
+        body: JSON.stringify({
+          id: entry.id,
+          project_id: entry.projectId,
+          project_name: entry.projectName,
+          client_name: entry.clientName,
+          origin: entry.origin,
+          timestamp: entry.timestamp
+        })
+      });
+      return res.ok;
+    }
+
+    // ==================== PWA ICON GENERATOR (FALLBACK) ====================
+    function buildAppIconDataUrl(size) {
+      const c = document.createElement('canvas');
+      c.width = size; c.height = size;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#0A0A0C';
+      ctx.fillRect(0, 0, size, size);
+      ctx.strokeStyle = 'rgba(197, 160, 89, 0.55)';
+      ctx.lineWidth = Math.max(4, size * 0.03);
+      ctx.strokeRect(size * 0.08, size * 0.08, size * 0.84, size * 0.84);
+      ctx.fillStyle = '#C5A059';
+      ctx.font = `600 ${Math.round(size * 0.24)}px "Playfair Display", Georgia, serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('SK', size * 0.5, size * 0.44);
+      ctx.fillStyle = '#D4B475';
+      ctx.font = `500 ${Math.round(size * 0.11)}px Inter, sans-serif`;
+      ctx.fillText('360°', size * 0.5, size * 0.68);
+      return c.toDataURL('image/png');
+    }
+
+    function setupPwaRuntime() {
+      const icon192 = buildAppIconDataUrl(192);
+      const icon512 = buildAppIconDataUrl(512);
+      const appleLink = document.getElementById('apple-icon');
+      if (appleLink) appleLink.href = icon192;
+
+      if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {
+          const swCode = `
+            const C='styllo-360-runtime-v1';
+            self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(['./'])));self.skipWaiting();});
+            self.addEventListener('fetch',e=>{if(e.request.method==='GET')e.respondWith(fetch(e.request).catch(()=>caches.match(e.request)));});
+          `;
+          const blob = new Blob([swCode], { type: 'application/javascript' });
+          navigator.serviceWorker.register(URL.createObjectURL(blob)).catch(() => {});
+        });
+      }
+
+      fetch('./manifest.json').then(r => {
+        if (!r.ok) throw new Error();
+      }).catch(() => {
+        const manifest = {
+          name: 'Styllo Kaza — Tour 360°',
+          short_name: 'Styllo 360°',
+          start_url: './',
+          display: 'standalone',
+          background_color: '#0A0A0C',
+          theme_color: '#0A0A0C',
+          icons: [
+            { src: icon192, sizes: '192x192', type: 'image/png' },
+            { src: icon512, sizes: '512x512', type: 'image/png' }
+          ]
+        };
+        const el = document.getElementById('pwa-manifest');
+        if (el) el.href = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' }));
+      });
+    }
+
+    // ==================== LOGS & DB ====================
     function getAccessLogs() {
       try { return JSON.parse(localStorage.getItem(ACCESS_LOG_KEY) || '[]'); }
       catch { return []; }
     }
 
     function recordProjectAccess(project, origin = 'Cliente') {
-      const logs = getAccessLogs();
-      logs.unshift({
+      const entry = {
         id: 'acc_' + Date.now() + Math.random().toString(16).slice(2, 6),
         projectId: project.id,
         projectName: project.projectName,
         clientName: project.clientName,
         origin,
         timestamp: Date.now()
-      });
+      };
+      const logs = getAccessLogs();
+      logs.unshift(entry);
       localStorage.setItem(ACCESS_LOG_KEY, JSON.stringify(logs.slice(0, 1000)));
+      insertAccessLogToCloud(entry).catch(() => {});
       const statEl = document.getElementById('stat-monthly-views');
       if (statEl) statEl.textContent = getMonthlyLogs().length;
     }
@@ -440,7 +616,11 @@
       });
     }
 
-    function openAccessModal() {
+    async function openAccessModal() {
+      const cloudLogs = await fetchAccessLogsFromCloud();
+      if (Array.isArray(cloudLogs) && cloudLogs.length) {
+        localStorage.setItem(ACCESS_LOG_KEY, JSON.stringify(cloudLogs.slice(0, 1000)));
+      }
       const logs = getMonthlyLogs();
       const now = new Date();
       const monthName = now.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
@@ -497,7 +677,6 @@
       document.getElementById('access-modal').classList.remove('flex');
     }
 
-    // ==================== INDEXEDDB ====================
     function openDB() {
       return new Promise((resolve, reject) => {
         const req = indexedDB.open(DB_NAME, 1);
@@ -510,7 +689,7 @@
       });
     }
 
-    async function loadProjectsFromDB() {
+    async function loadProjectsFromLocalDB() {
       const db = await openDB();
       return new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readonly');
@@ -520,7 +699,7 @@
       });
     }
 
-    async function putProjectToDB(project) {
+    async function putProjectToLocalDB(project) {
       const db = await openDB();
       return new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
@@ -530,7 +709,7 @@
       });
     }
 
-    async function deleteProjectFromDB(id) {
+    async function deleteProjectFromLocalDB(id) {
       const db = await openDB();
       return new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
@@ -540,7 +719,41 @@
       });
     }
 
-    // ==================== UTILITÁRIOS ====================
+    async function loadAllProjects() {
+      const local = await loadProjectsFromLocalDB().catch(() => []);
+      const cloud = await fetchProjectsFromCloud().catch(() => null);
+      if (Array.isArray(cloud)) {
+        const merged = cloud.map(cProj => {
+          const lProj = local.find(x => x.id === cProj.id);
+          if (!lProj) return cProj;
+          return {
+            ...cProj,
+            scenes: (cProj.scenes || []).map(cs => {
+              const ls = (lProj.scenes || []).find(x => x.id === cs.id);
+              return { ...cs, blob: ls?.blob || null };
+            }),
+            renders: (cProj.renders || []).map(cr => {
+              const lr = (lProj.renders || []).find(x => x.id === cr.id);
+              return { ...cr, blob: lr?.blob || null };
+            })
+          };
+        });
+        for (const p of merged) await putProjectToLocalDB(p).catch(() => {});
+        return merged;
+      }
+      return local;
+    }
+
+    async function saveProjectPersistent(project) {
+      await putProjectToLocalDB(project).catch(() => {});
+      const ok = await upsertProjectToCloud(project).catch(() => false);
+      if (!hasCloudConfig()) {
+        showToast('Salvo local (configure Supabase para sync global).');
+      } else if (!ok) {
+        showToast('Salvo local; falha ao sincronizar na nuvem.');
+      }
+    }
+
     function compressImageFile(file, maxWidth = 4096, quality = 0.85) {
       return new Promise((resolve, reject) => {
         const img = new Image();
@@ -574,7 +787,6 @@
       return str.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     }
 
-    // ==================== PAINEL ADMIN ====================
     function renderProjects() {
       const q = (document.getElementById('search-input')?.value || '').toLowerCase();
       const filtered = projects.filter(p => p.clientName.toLowerCase().includes(q) || p.projectName.toLowerCase().includes(q));
@@ -651,7 +863,7 @@
       const p = projects.find(x => x.id === id);
       if (!p) return;
       p.active = p.active === false ? true : false;
-      await putProjectToDB(p);
+      await saveProjectPersistent(p);
       renderProjects();
       showToast(p.active ? 'Cliente reativado.' : 'Cliente desativado.');
     }
@@ -672,7 +884,7 @@
         clientName, projectName, login, password,
         active: true, scenes: [], renders: []
       };
-      await putProjectToDB(project);
+      await saveProjectPersistent(project);
       projects.unshift(project);
       renderProjects();
       closeNewProjectModal();
@@ -682,7 +894,8 @@
 
     async function deleteProject(id) {
       if (!confirm('Excluir este projeto e os arquivos associados?')) return;
-      await deleteProjectFromDB(id);
+      await deleteProjectFromLocalDB(id).catch(() => {});
+      await deleteProjectFromCloud(id).catch(() => {});
       projects = projects.filter(p => p.id !== id);
       renderProjects();
       showToast('Projeto excluído.');
@@ -692,16 +905,7 @@
       const p = projects.find(x => x.id === id);
       if (!p) return;
       const url = `${window.location.origin}${window.location.pathname}?tour=${p.slug}`;
-      try {
-        const input = document.createElement('input');
-        input.value = url;
-        document.body.appendChild(input);
-        input.select();
-        document.execCommand('copy');
-        document.body.removeChild(input);
-      } catch {
-        navigator.clipboard?.writeText(url).catch(() => {});
-      }
+      navigator.clipboard?.writeText(url).catch(() => {});
       showToast('Link copiado.');
     }
 
@@ -728,7 +932,6 @@
       const geometry = new THREE.SphereGeometry(500, 128, 96);
       geometry.scale(-1, 1, 1);
 
-      // Map para reutilizar elementos DOM de hotspots sem recriar a cada frame
       const hotspotElements = new Map();
 
       const clearHotspotElements = () => {
@@ -738,22 +941,13 @@
       };
 
       const setCameraView = (lon, lat) => {
-        state.lon = lon;
-        state.targetLon = lon;
-        state.lat = lat;
-        state.targetLat = lat;
+        state.lon = lon; state.targetLon = lon;
+        state.lat = lat; state.targetLat = lat;
       };
 
-      const loadBlob = (blob, initialLon = 0, initialLat = 0) => {
-        if (state.currentObjectUrl) URL.revokeObjectURL(state.currentObjectUrl);
-        const url = URL.createObjectURL(blob);
-        state.currentObjectUrl = url;
-        state.gazeTargetId = null;
-        state.gazeStartTime = 0;
-        state.gazeTriggered = false;
-        setCameraView(initialLon, initialLat);
-
+      const applyTextureUrl = (url, revokeAfter = false) => {
         new THREE.TextureLoader().load(url, (texture) => {
+          if (revokeAfter) URL.revokeObjectURL(url);
           texture.anisotropy = state.renderer.capabilities.getMaxAnisotropy();
           texture.minFilter = THREE.LinearMipmapLinearFilter;
           texture.magFilter = THREE.LinearFilter;
@@ -770,6 +964,25 @@
         });
       };
 
+      const loadSceneMedia = (sceneMedia, initialLon = 0, initialLat = 0) => {
+        if (state.currentObjectUrl) {
+          URL.revokeObjectURL(state.currentObjectUrl);
+          state.currentObjectUrl = null;
+        }
+        state.gazeTargetId = null;
+        state.gazeStartTime = 0;
+        state.gazeTriggered = false;
+        setCameraView(initialLon, initialLat);
+
+        if (sceneMedia?.blob) {
+          const url = URL.createObjectURL(sceneMedia.blob);
+          state.currentObjectUrl = url;
+          applyTextureUrl(url, false);
+        } else if (sceneMedia?.url) {
+          applyTextureUrl(sceneMedia.url, false);
+        }
+      };
+
       const getOrCreateHotspotEl = (key, hs, showLabel) => {
         if (hotspotElements.has(key)) return hotspotElements.get(key);
         const pin = document.createElement('button');
@@ -784,10 +997,8 @@
         `;
 
         const trigger = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          state.isDragging = false;
-          state.hotspotJustClicked = true;
+          e.preventDefault(); e.stopPropagation();
+          state.isDragging = false; state.hotspotJustClicked = true;
           setTimeout(() => { state.hotspotJustClicked = false; }, 220);
           if (typeof hs.onClick === 'function') hs.onClick();
         };
@@ -802,10 +1013,7 @@
         return pin;
       };
 
-      const setHotspots = (list) => {
-        state.hotspots = list || [];
-        clearHotspotElements();
-      };
+      const setHotspots = (list) => { state.hotspots = list || []; clearHotspotElements(); };
 
       const renderHotspots = () => {
         const w = containerEl.clientWidth, h = containerEl.clientHeight;
@@ -815,9 +1023,7 @@
         if (state.vrMode) {
           const eyeW = w / 2;
           const eyeCamera = state.camera.clone();
-          eyeCamera.aspect = eyeW / h;
-          eyeCamera.updateProjectionMatrix();
-
+          eyeCamera.aspect = eyeW / h; eyeCamera.updateProjectionMatrix();
           const leftCenterX = eyeW / 2, rightCenterX = eyeW + eyeW / 2, centerY = h / 2;
 
           state.hotspots.forEach((hs) => {
@@ -825,31 +1031,18 @@
             if (vec.z > 1) return;
             const localX = (vec.x * 0.5 + 0.5) * eyeW;
             const y = (-vec.y * 0.5 + 0.5) * h;
-            if (y < -40 || y > h + 40) return;
+            if (y < -40 || y > h + 40 || localX < -40 || localX > eyeW + 40) return;
 
-            if (localX >= -40 && localX <= eyeW + 40) {
-              const lx = localX;
-              if (enableGaze && state.gyroEnabled && Math.hypot(lx - leftCenterX, y - centerY) < 38) {
-                hoveredGazeHs = hs;
-              }
-              const kL = `${hs.id}_L`;
-              activeKeys.add(kL);
-              const elL = getOrCreateHotspotEl(kL, hs, false);
-              elL.style.display = 'block';
-              elL.style.left = `${lx}px`;
-              elL.style.top = `${y}px`;
+            if (enableGaze && state.gyroEnabled && Math.hypot(localX - leftCenterX, y - centerY) < 38) hoveredGazeHs = hs;
+            const kL = `${hs.id}_L`; activeKeys.add(kL);
+            const elL = getOrCreateHotspotEl(kL, hs, false);
+            elL.style.display = 'block'; elL.style.left = `${localX}px`; elL.style.top = `${y}px`;
 
-              const rx = eyeW + localX;
-              if (enableGaze && state.gyroEnabled && Math.hypot(rx - rightCenterX, y - centerY) < 38) {
-                hoveredGazeHs = hs;
-              }
-              const kR = `${hs.id}_R`;
-              activeKeys.add(kR);
-              const elR = getOrCreateHotspotEl(kR, hs, false);
-              elR.style.display = 'block';
-              elR.style.left = `${rx}px`;
-              elR.style.top = `${y}px`;
-            }
+            const rx = eyeW + localX;
+            if (enableGaze && state.gyroEnabled && Math.hypot(rx - rightCenterX, y - centerY) < 38) hoveredGazeHs = hs;
+            const kR = `${hs.id}_R`; activeKeys.add(kR);
+            const elR = getOrCreateHotspotEl(kR, hs, false);
+            elR.style.display = 'block'; elR.style.left = `${rx}px`; elR.style.top = `${y}px`;
           });
         } else {
           const centerX = w / 2, centerY = h / 2;
@@ -859,21 +1052,14 @@
             const x = (vec.x * 0.5 + 0.5) * w, y = (-vec.y * 0.5 + 0.5) * h;
             if (x < -40 || x > w + 40 || y < -40 || y > h + 40) return;
 
-            if (enableGaze && state.gyroEnabled) {
-              if (Math.hypot(x - centerX, y - centerY) < 38) hoveredGazeHs = hs;
-            }
-            const k = `${hs.id}_S`;
-            activeKeys.add(k);
+            if (enableGaze && state.gyroEnabled && Math.hypot(x - centerX, y - centerY) < 38) hoveredGazeHs = hs;
+            const k = `${hs.id}_S`; activeKeys.add(k);
             const el = getOrCreateHotspotEl(k, hs, true);
-            el.style.display = 'block';
-            el.style.left = `${x}px`;
-            el.style.top = `${y}px`;
+            el.style.display = 'block'; el.style.left = `${x}px`; el.style.top = `${y}px`;
           });
         }
 
-        hotspotElements.forEach((el, key) => {
-          if (!activeKeys.has(key)) el.style.display = 'none';
-        });
+        hotspotElements.forEach((el, key) => { if (!activeKeys.has(key)) el.style.display = 'none'; });
 
         if (enableGaze) {
           const single = document.getElementById('gaze-reticle-single');
@@ -896,26 +1082,18 @@
               const p = el.querySelector('.gaze-ring-progress');
               if (p) p.style.strokeDashoffset = GAZE_CIRCUMFERENCE;
             });
-            state.gazeTargetId = null;
-            state.gazeTriggered = false;
+            state.gazeTargetId = null; state.gazeTriggered = false;
           } else {
             let ratio = 0;
             if (hoveredGazeHs && !state.gazeTriggered) {
               if (state.gazeTargetId !== hoveredGazeHs.id) {
-                state.gazeTargetId = hoveredGazeHs.id;
-                state.gazeStartTime = performance.now();
+                state.gazeTargetId = hoveredGazeHs.id; state.gazeStartTime = performance.now();
               }
               ratio = Math.min(1, (performance.now() - state.gazeStartTime) / GAZE_DWELL_MS);
-              if (ratio >= 1) {
-                state.gazeTriggered = true;
-                ratio = 0;
-                hoveredGazeHs.onClick?.();
-              }
+              if (ratio >= 1) { state.gazeTriggered = true; ratio = 0; hoveredGazeHs.onClick?.(); }
             } else {
-              state.gazeTargetId = null;
-              state.gazeTriggered = false;
+              state.gazeTargetId = null; state.gazeTriggered = false;
             }
-
             targets.forEach(el => {
               if (!el) return;
               el.classList.add('active');
@@ -985,7 +1163,7 @@
       window.addEventListener('resize', onResize);
 
       return {
-        state, loadBlob, setCameraView, setHotspots, resize: onResize,
+        state, loadSceneMedia, setCameraView, setHotspots, resize: onResize,
         dispose: () => {
           cancelAnimationFrame(state.rafId);
           window.removeEventListener('resize', onResize);
@@ -1017,7 +1195,7 @@
         addHotspotMode = false;
         document.getElementById('hotspot-hint-banner').classList.add('hidden');
         document.getElementById('toggle-add-hotspot-btn').textContent = '+ Posicionar Hotspot na Cena';
-        putProjectToDB(p).then(() => { refreshEditor(); showToast('Hotspot salvo.'); });
+        saveProjectPersistent(p).then(() => { refreshEditor(); showToast('Hotspot salvo.'); });
       }, false);
       editingSceneId = p.scenes?.[0]?.id || null;
       refreshEditor();
@@ -1037,7 +1215,7 @@
       if (!s) return;
       s.initialLon = Number(editorViewer.state.lon.toFixed(2));
       s.initialLat = Number(editorViewer.state.lat.toFixed(2));
-      await putProjectToDB(p);
+      await saveProjectPersistent(p);
       document.getElementById('initial-camera-info').textContent = `Salvo: ${s.initialLon}° / ${s.initialLat}°`;
       showToast('Posição inicial da câmera salva.');
     }
@@ -1055,11 +1233,13 @@
       const p = projects.find(x => x.id === editingProjectId);
       const name = document.getElementById('editor-scene-name').value.trim() || file.name.replace(/\.[^.]+$/, '');
       const blob = await compressImageFile(file, 4096, 0.85);
-      const scene = { id: 's_' + Date.now(), name, blob, hotspots: [], initialLon: 0, initialLat: 0 };
+      const sceneId = 's_' + Date.now();
+      const cloudUrl = await uploadMediaToCloud(p.id, `scene_${sceneId}`, blob, 'jpg').catch(() => null);
+      const scene = { id: sceneId, name, blob, url: cloudUrl, hotspots: [], initialLon: 0, initialLat: 0 };
       p.scenes.push(scene);
       editingSceneId = scene.id;
       document.getElementById('editor-scene-name').value = '';
-      await putProjectToDB(p);
+      await saveProjectPersistent(p);
       refreshEditor();
       showToast('Imagem 360° salva.');
       e.target.value = '';
@@ -1071,9 +1251,11 @@
       const p = projects.find(x => x.id === editingProjectId);
       for (const file of files) {
         const blob = await compressImageFile(file, 2048, 0.85);
-        p.renders.push({ id: 'r_' + Date.now() + Math.random(), name: file.name, blob });
+        const renderId = 'r_' + Date.now() + Math.random().toString(16).slice(2, 6);
+        const cloudUrl = await uploadMediaToCloud(p.id, `render_${renderId}`, blob, 'jpg').catch(() => null);
+        p.renders.push({ id: renderId, name: file.name, blob, url: cloudUrl });
       }
-      await putProjectToDB(p);
+      await saveProjectPersistent(p);
       refreshEditor();
       showToast('Render(s) salvo(s).');
       e.target.value = '';
@@ -1094,18 +1276,14 @@
 
       const active = p.scenes.find(s => s.id === editingSceneId);
       const camInfo = document.getElementById('initial-camera-info');
-      if (active?.blob) {
+      if (active && (active.blob || active.url)) {
         const lon = active.initialLon ?? 0;
         const lat = active.initialLat ?? 0;
         camInfo.textContent = (active.initialLon !== undefined) ? `Salvo: ${lon}° / ${lat}°` : 'Padrão: 0° / 0°';
-        editorViewer.loadBlob(active.blob, lon, lat);
+        editorViewer.loadSceneMedia(active, lon, lat);
         editorViewer.setHotspots((active.hotspots || []).map(h => ({
           ...h,
-          onClick: () => {
-            if (!h.targetSceneId) return;
-            editingSceneId = h.targetSceneId;
-            refreshEditor();
-          }
+          onClick: () => { if (!h.targetSceneId) return; editingSceneId = h.targetSceneId; refreshEditor(); }
         })));
       } else {
         camInfo.textContent = '';
@@ -1123,7 +1301,7 @@
       `).join('');
 
       document.getElementById('editor-renders-list').innerHTML = (p.renders || []).map(r => {
-        const url = r.blob ? URL.createObjectURL(r.blob) : '';
+        const url = r.url || (r.blob ? URL.createObjectURL(r.blob) : '');
         return `
           <div class="relative group rounded-lg overflow-hidden border border-white/10 aspect-square">
             <img src="${url}" class="w-full h-full object-cover" />
@@ -1144,7 +1322,7 @@
       const trimmed = newName.trim();
       if (!trimmed) return;
       hs.label = trimmed;
-      await putProjectToDB(p);
+      await saveProjectPersistent(p);
       refreshEditor();
       showToast('Hotspot renomeado.');
     }
@@ -1153,18 +1331,18 @@
       const p = projects.find(x => x.id === editingProjectId);
       p.scenes = p.scenes.filter(s => s.id !== id);
       if (editingSceneId === id) editingSceneId = p.scenes[0]?.id || null;
-      await putProjectToDB(p); refreshEditor();
+      await saveProjectPersistent(p); refreshEditor();
     }
     async function deleteHotspot(hid) {
       const p = projects.find(x => x.id === editingProjectId);
       const s = p.scenes.find(x => x.id === editingSceneId);
       s.hotspots = (s.hotspots || []).filter(h => h.id !== hid);
-      await putProjectToDB(p); refreshEditor();
+      await saveProjectPersistent(p); refreshEditor();
     }
     async function deleteRender(rid) {
       const p = projects.find(x => x.id === editingProjectId);
       p.renders = (p.renders || []).filter(r => r.id !== rid);
-      await putProjectToDB(p); refreshEditor();
+      await saveProjectPersistent(p); refreshEditor();
     }
 
     // ==================== PORTAL CLIENTE ====================
@@ -1190,16 +1368,11 @@
       document.getElementById('client-name-label').textContent = project.clientName;
 
       if (clientViewer) clientViewer.dispose();
-      clientViewer = createPanoramaViewer(
-        document.getElementById('viewer-container'),
-        document.getElementById('hotspots-layer'),
-        null,
-        true
-      );
+      clientViewer = createPanoramaViewer(document.getElementById('viewer-container'), document.getElementById('hotspots-layer'), null, true);
       if (project.scenes?.length) loadClientScene(project.scenes[0].id);
 
       document.getElementById('client-gallery-grid').innerHTML = (project.renders || []).map(r => {
-        const url = r.blob ? URL.createObjectURL(r.blob) : '';
+        const url = r.url || (r.blob ? URL.createObjectURL(r.blob) : '');
         return `<div onclick="document.getElementById('lightbox-img').src='${url}'; document.getElementById('lightbox').classList.remove('hidden')" class="cursor-zoom-in rounded-2xl overflow-hidden border border-white/10 bg-surface aspect-video"><img src="${url}" class="w-full h-full object-cover" /></div>`;
       }).join('');
       lucide.createIcons();
@@ -1210,9 +1383,9 @@
       fade.style.opacity = '1';
       setTimeout(() => {
         const scene = activeClientProject.scenes.find(s => s.id === sceneId);
-        if (!scene?.blob) { fade.style.opacity = '0'; return; }
+        if (!scene || (!scene.blob && !scene.url)) { fade.style.opacity = '0'; return; }
         document.getElementById('current-scene-title').textContent = scene.name;
-        clientViewer.loadBlob(scene.blob, scene.initialLon ?? 0, scene.initialLat ?? 0);
+        clientViewer.loadSceneMedia(scene, scene.initialLon ?? 0, scene.initialLat ?? 0);
         clientViewer.setHotspots((scene.hotspots || []).map(h => ({ ...h, onClick: () => loadClientScene(h.targetSceneId) })));
         fade.style.opacity = '0';
       }, 220);
@@ -1234,9 +1407,7 @@
       };
       if (typeof DeviceOrientationEvent?.requestPermission === 'function') {
         DeviceOrientationEvent.requestPermission().then(r => { if (r === 'granted') activate(); }).catch(() => {});
-      } else {
-        activate();
-      }
+      } else activate();
     }
 
     function toggleVRMode() {
@@ -1272,17 +1443,14 @@
       window.removeEventListener('deviceorientation', handleOrientation);
       clientViewer?.dispose(); clientViewer = null;
       document.getElementById('client-view').classList.add('hidden');
-      if (isAdminPreview) {
-        isAdminPreview = false;
-        document.getElementById('admin-view').classList.remove('hidden');
-      } else {
-        document.getElementById('login-view').classList.remove('hidden');
-      }
+      if (isAdminPreview) { isAdminPreview = false; document.getElementById('admin-view').classList.remove('hidden'); }
+      else document.getElementById('login-view').classList.remove('hidden');
     }
 
     (async function init() {
       lucide.createIcons();
-      projects = await loadProjectsFromDB();
+      setupPwaRuntime();
+      projects = await loadAllProjects();
       const tourSlug = new URLSearchParams(window.location.search).get('tour');
       if (tourSlug) {
         document.getElementById('admin-view').classList.add('hidden');
