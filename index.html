@@ -861,17 +861,49 @@
           texture.flipY = true;
           texture.needsUpdate = true;
 
-          const material = new THREE.MeshBasicMaterial({
-            map: texture,
-            side: THREE.DoubleSide
+          const material = new THREE.ShaderMaterial({
+            uniforms: {
+              uMap: { value: texture },
+              uFlipY: { value: texture.flipY ? 1.0 : 0.0 }
+            },
+            vertexShader: `
+              varying vec3 vDir;
+              void main() {
+                vDir = normalize(position);
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+              }
+            `,
+            fragmentShader: `
+              uniform sampler2D uMap;
+              uniform float uFlipY;
+              varying vec3 vDir;
+              const float PI = 3.141592653589793;
+              void main() {
+                vec3 d = normalize(vDir);
+                float lon = atan(d.z, d.x);
+                float lat = asin(clamp(d.y, -0.999999, 0.999999));
+                float u = lon / (2.0 * PI) + 0.5;
+                float v = lat / PI + 0.5;
+                if (uFlipY < 0.5) v = 1.0 - v;
+                vec2 uv = vec2(fract(u), clamp(v, 0.001, 0.999));
+                // Suavização de borda nos polos (zênite/nadir) para evitar pinçamento/curvatura da malha
+                float poleFade = smoothstep(0.992, 1.0, abs(d.y));
+                vec2 poleUv = vec2(0.5, d.y > 0.0 ? 0.999 : 0.001);
+                vec4 cMain = texture2D(uMap, uv);
+                vec4 cPole = texture2D(uMap, poleUv);
+                gl_FragColor = mix(cMain, cPole, poleFade * 0.35);
+              }
+            `,
+            side: THREE.DoubleSide,
+            depthWrite: false
           });
 
           if (state.mesh) {
-            state.mesh.material?.map?.dispose();
+            state.mesh.material?.uniforms?.uMap?.value?.dispose();
             state.mesh.material?.dispose();
             state.scene.remove(state.mesh);
           }
-          const skyGeo = new THREE.SphereGeometry(500, 128, 96);
+          const skyGeo = new THREE.SphereGeometry(500, 192, 144);
           skyGeo.scale(-1, 1, 1);
           state.mesh = new THREE.Mesh(skyGeo, material);
           state.scene.add(state.mesh);
