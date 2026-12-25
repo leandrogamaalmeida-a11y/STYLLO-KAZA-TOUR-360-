@@ -864,26 +864,33 @@
           state.scene.add(state.mesh);
         };
 
-        const imgEl = new Image();
-        imgEl.crossOrigin = 'anonymous';
-        imgEl.onload = () => {
-          const texture = new THREE.Texture(imgEl);
-          applyTextureToSphere(texture);
+        const tryLoadImage = (srcUrl, useCors, allowFallback) => {
+          const imgEl = new Image();
+          if (useCors && /^https?:\/\//i.test(srcUrl)) imgEl.crossOrigin = 'anonymous';
+          imgEl.onload = () => {
+            const texture = new THREE.Texture(imgEl);
+            applyTextureToSphere(texture);
+          };
+          imgEl.onerror = () => {
+            if (useCors) {
+              tryLoadImage(srcUrl, false, allowFallback);
+              return;
+            }
+            if (!allowFallback) return;
+            fetch(srcUrl).then(r => r.blob()).then(b => {
+              const bUrl = URL.createObjectURL(b);
+              const img2 = new Image();
+              img2.onload = () => {
+                const texture = new THREE.Texture(img2);
+                applyTextureToSphere(texture);
+                setTimeout(() => URL.revokeObjectURL(bUrl), 3000);
+              };
+              img2.src = bUrl;
+            }).catch(() => {});
+          };
+          imgEl.src = srcUrl;
         };
-        imgEl.onerror = () => {
-          // Fallback: tenta carregar via fetch+blob se CORS bloquear <img> direto
-          fetch(url).then(r => r.blob()).then(b => {
-            const bUrl = URL.createObjectURL(b);
-            const img2 = new Image();
-            img2.onload = () => {
-              const texture = new THREE.Texture(img2);
-              applyTextureToSphere(texture);
-              setTimeout(() => URL.revokeObjectURL(bUrl), 2000);
-            };
-            img2.src = bUrl;
-          }).catch(() => {});
-        };
-        imgEl.src = url;
+        tryLoadImage(url, true, true);
       };
 
       const getOrCreateHotspotEl = (key, hs, showLabel) => {
@@ -1010,7 +1017,7 @@
 
       const animate = () => {
         state.rafId = requestAnimationFrame(animate);
-        const smoothFactor = state.gyroEnabled ? 0.08 : 0.12;
+        const smoothFactor = state.gyroEnabled ? 0.065 : 0.12;
         state.lon += (state.targetLon - state.lon) * smoothFactor;
         state.lat += (state.targetLat - state.lat) * smoothFactor;
         state.lat = Math.max(-65, Math.min(65, state.lat));
@@ -1349,6 +1356,7 @@
       return d;
     }
     let smoothedDAlpha = 0, smoothedDBeta = 0;
+    let gyroSamplesCount = 0;
     function getScreenAngleDeg() {
       if (screen.orientation && typeof screen.orientation.angle === 'number') return screen.orientation.angle;
       if (typeof window.orientation === 'number') return window.orientation;
@@ -1367,6 +1375,7 @@
         lastGyroTime = now;
         smoothedDAlpha = 0;
         smoothedDBeta = 0;
+        gyroSamplesCount = 0;
         gyroCalibrated = true;
         return;
       }
@@ -1378,22 +1387,26 @@
       lastGyroAlpha = alpha;
       lastGyroBeta = beta;
 
-      // Em alguns Androids o compasso salta 180° ou >25° num único frame
-      if (Math.abs(dAlpha) > 25 || Math.abs(dBeta) > 22) return;
+      // Descarta os primeiros eventos após ativar/calibrar e qualquer salto de bússola/gimbal lock
+      gyroSamplesCount++;
+      if (gyroSamplesCount <= 3) return;
+      if (Math.abs(dAlpha) > 22 || Math.abs(dBeta) > 18) return;
 
       const orient = getScreenAngleDeg();
       if (orient === 90) { const t = dAlpha; dAlpha = -dBeta; dBeta = t; }
       else if (orient === -90 || orient === 270) { const t = dAlpha; dAlpha = dBeta; dBeta = -t; }
 
-      if (Math.abs(dAlpha) < 0.18) dAlpha = 0;
-      if (Math.abs(dBeta) < 0.18) dBeta = 0;
+      // Deadzone anti-tremor
+      if (Math.abs(dAlpha) < 0.22) dAlpha = 0;
+      if (Math.abs(dBeta) < 0.22) dBeta = 0;
 
-      const alphaBlend = Math.min(0.55, dt / 60);
+      // Filtro passa-baixa suave (sem giro brusco)
+      const alphaBlend = Math.min(0.32, dt / 90);
       smoothedDAlpha = smoothedDAlpha * (1 - alphaBlend) + dAlpha * alphaBlend;
       smoothedDBeta = smoothedDBeta * (1 - alphaBlend) + dBeta * alphaBlend;
 
-      const stepLon = Math.max(-4.5, Math.min(4.5, smoothedDAlpha * 0.55));
-      const stepLat = Math.max(-3.5, Math.min(3.5, smoothedDBeta * 0.45));
+      const stepLon = Math.max(-2.6, Math.min(2.6, smoothedDAlpha * 0.45));
+      const stepLat = Math.max(-2.0, Math.min(2.0, smoothedDBeta * 0.40));
 
       clientViewer.state.targetLon -= stepLon;
       clientViewer.state.targetLat = Math.max(-65, Math.min(65, clientViewer.state.targetLat + stepLat));
@@ -1415,7 +1428,33 @@
       lucide.createIcons();
       const localProjects = await loadProjectsFromDB();
       const cloudProjects = await loadProjectsFromCloud();
-      projects = (cloudProjects && cloudProjects.length) ? cloudProjects : localProjects;
+      if (cloudProjects && cloudProjects.length) {
+        const localMap = new Map((localProjects || []).map(p => [p.id, p]));
+        projects = cloudProjects.map(cp => {
+          const lp = localMap.get(cp.id);
+          if (!lp) return cp;
+          const localSceneMap = new Map((lp.scenes || []).map(s => [s.id, s]));
+          const localRenderMap = new Map((lp.renders || []).map(r => [r.id, r]));
+          return {
+            ...cp,
+            scenes: (cp.scenes || []).map(cs => ({
+              ...cs,
+              blob: cs.blob || localSceneMap.get(cs.id)?.blob || null,
+              imageUrl: cs.imageUrl || localSceneMap.get(cs.id)?.imageUrl || null
+            })),
+            renders: (cp.renders || []).map(cr => ({
+              ...cr,
+              blob: cr.blob || localRenderMap.get(cr.id)?.blob || null,
+              imageUrl: cr.imageUrl || localRenderMap.get(cr.id)?.imageUrl || null
+            }))
+          };
+        });
+        // Inclui projetos locais que ainda não subiram para a nuvem
+        const cloudIds = new Set(cloudProjects.map(p => p.id));
+        (localProjects || []).forEach(lp => { if (!cloudIds.has(lp.id)) projects.push(lp); });
+      } else {
+        projects = localProjects || [];
+      }
       const tourSlug = new URLSearchParams(window.location.search).get('tour');
       if (tourSlug) {
         document.getElementById('admin-view').classList.add('hidden');
