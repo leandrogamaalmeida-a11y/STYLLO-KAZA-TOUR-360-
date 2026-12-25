@@ -83,6 +83,19 @@
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
+  <div id="splash-screen" class="fixed inset-0 z-[120] flex flex-col items-center justify-center bg-[#182230] transition-opacity duration-500 select-none">
+    <div class="relative flex flex-col items-center">
+      <div class="relative flex items-center pr-12">
+        <span class="font-script text-5xl sm:text-6xl text-gold-400 tracking-wide leading-none">Styllo Kaza</span>
+        <svg class="w-11 h-12 absolute right-0 -top-1 text-gold-400" viewBox="0 0 60 66" fill="currentColor" aria-hidden="true">
+          <g transform="translate(26, 2) rotate(18) scale(0.42)"><path d="M24 22 C16 6, 0 4, 2 18 C3 26, 14 28, 22 25 C14 28, 6 38, 14 44 C20 48, 24 38, 24 28 C24 38, 28 48, 34 44 C42 38, 34 28, 26 25 C34 28, 45 26, 46 18 C48 4, 32 6, 24 22 Z"/></g>
+          <g transform="translate(34, 21) rotate(-14) scale(0.48)"><path d="M24 22 C16 6, 0 4, 2 18 C3 26, 14 28, 22 25 C14 28, 6 38, 14 44 C20 48, 24 38, 24 28 C24 38, 28 48, 34 44 C42 38, 34 28, 26 25 C34 28, 45 26, 46 18 C48 4, 32 6, 24 22 Z"/></g>
+          <g transform="translate(11, 35) rotate(-22) scale(0.56)"><path d="M24 22 C16 6, 0 4, 2 18 C3 26, 14 28, 22 25 C14 28, 6 38, 14 44 C20 48, 24 38, 24 28 C24 38, 28 48, 34 44 C42 38, 34 28, 26 25 C34 28, 45 26, 46 18 C48 4, 32 6, 24 22 Z"/></g>
+        </svg>
+      </div>
+      <span class="font-serif text-lg tracking-[0.25em] text-gold-400/95 mt-2">360°</span>
+    </div>
+  </div>
 
   <div id="toast" class="fixed bottom-6 right-6 z-[100] hidden items-center gap-3 bg-surface border border-gold-500/40 text-stone-100 px-5 py-3 rounded-xl shadow-2xl">
     <i data-lucide="check-circle-2" class="w-5 h-5 text-gold-500"></i>
@@ -487,6 +500,7 @@
     let editingProjectId = null, editingSceneId = null, addHotspotMode = false;
     let activeClientProject = null, isAdminPreview = false;
     let editorViewer = null, clientViewer = null;
+    let lastGyroAlpha = null, lastGyroBeta = null, gyroCalibrated = false;
 
     function getAccessLogs() {
       try { return JSON.parse(localStorage.getItem(ACCESS_LOG_KEY) || '[]'); }
@@ -832,51 +846,21 @@
           if ('SRGBColorSpace' in THREE) texture.colorSpace = THREE.SRGBColorSpace;
           else texture.encoding = THREE.sRGBEncoding;
 
-          const imgW = texture.image?.width || 2;
-          const imgH = texture.image?.height || 1;
-          const aspect = imgW / imgH;
-          // Se a imagem não for exatamente 2:1 (ex.: recortada no topo/base), compensa o mapeamento vertical
-          // para não puxar o teto/LED em direção ao polo (efeito de bico/boleado).
-          const vScale = (aspect > 2.01 ? (aspect / 2.0) : 1.0) * 1.06;
+          texture.flipY = true;
+          texture.needsUpdate = true;
 
-          const material = new THREE.ShaderMaterial({
-            side: THREE.BackSide,
-            depthWrite: false,
-            uniforms: {
-              tEquirect: { value: texture },
-              uVScale: { value: vScale }
-            },
-            vertexShader: `
-              varying vec3 vWorldDirection;
-              void main() {
-                vWorldDirection = position;
-                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-              }
-            `,
-            fragmentShader: `
-              #define PI 3.14159265359
-              uniform sampler2D tEquirect;
-              uniform float uVScale;
-              varying vec3 vWorldDirection;
-              void main() {
-                vec3 dir = normalize(vWorldDirection);
-                // Projeção equiretangular exata por pixel (sem distorção de vértice da esfera)
-                float u = atan(dir.z, dir.x) / (2.0 * PI) + 0.5;
-                float lat = asin(clamp(dir.y, -1.0, 1.0));
-                float v = (lat / PI) * uVScale + 0.5;
-                vec2 uv = vec2(fract(u), clamp(v, 0.001, 0.999));
-                gl_FragColor = texture2D(tEquirect, uv);
-              }
-            `
+          const material = new THREE.MeshBasicMaterial({
+            map: texture,
+            side: THREE.BackSide
           });
 
           if (state.mesh) {
-            state.mesh.material.uniforms?.tEquirect?.value?.dispose();
-            state.mesh.material.map?.dispose();
-            state.mesh.material.dispose();
+            state.mesh.material?.map?.dispose();
+            state.mesh.material?.dispose();
             state.scene.remove(state.mesh);
           }
-          const skyGeo = new THREE.SphereGeometry(500, 64, 48);
+          const skyGeo = new THREE.SphereGeometry(500, 128, 96);
+          skyGeo.scale(-1, 1, 1);
           state.mesh = new THREE.Mesh(skyGeo, material);
           state.scene.add(state.mesh);
         });
@@ -1006,8 +990,9 @@
 
       const animate = () => {
         state.rafId = requestAnimationFrame(animate);
-        state.lon += (state.targetLon - state.lon) * 0.12;
-        state.lat += (state.targetLat - state.lat) * 0.12;
+        const smoothFactor = state.gyroEnabled ? 0.08 : 0.12;
+        state.lon += (state.targetLon - state.lon) * smoothFactor;
+        state.lat += (state.targetLat - state.lat) * smoothFactor;
         state.lat = Math.max(-65, Math.min(65, state.lat));
         const phi = THREE.MathUtils.degToRad(90 - state.lat), theta = THREE.MathUtils.degToRad(state.lon);
         state.camera.up.set(0, 1, 0);
@@ -1294,12 +1279,19 @@
       if (isTour && clientViewer) clientViewer.resize();
     }
 
+    function resetGyroCalibration() {
+      lastGyroAlpha = null;
+      lastGyroBeta = null;
+      gyroCalibrated = false;
+    }
+
     function enableGyro() {
       if (!clientViewer || clientViewer.state.gyroEnabled) return;
       const activate = () => {
+        resetGyroCalibration();
         clientViewer.state.gyroEnabled = true;
         document.getElementById('btn-gyro').classList.add('text-gold-400');
-        window.addEventListener('deviceorientation', handleOrientation);
+        window.addEventListener('deviceorientation', handleOrientation, true);
       };
       if (typeof DeviceOrientationEvent?.requestPermission === 'function') {
         DeviceOrientationEvent.requestPermission().then(r => { if (r === 'granted') activate(); }).catch(() => {});
@@ -1322,13 +1314,62 @@
     function toggleGyroListener() {
       clientViewer.state.gyroEnabled = !clientViewer.state.gyroEnabled;
       document.getElementById('btn-gyro').classList.toggle('text-gold-400', clientViewer.state.gyroEnabled);
-      if (clientViewer.state.gyroEnabled) window.addEventListener('deviceorientation', handleOrientation);
-      else window.removeEventListener('deviceorientation', handleOrientation);
+      if (clientViewer.state.gyroEnabled) {
+        resetGyroCalibration();
+        window.addEventListener('deviceorientation', handleOrientation, true);
+      } else {
+        window.removeEventListener('deviceorientation', handleOrientation, true);
+        resetGyroCalibration();
+      }
+    }
+    function shortestAngleDeltaDeg(curr, prev) {
+      let d = (curr - prev) % 360;
+      if (d > 180) d -= 360;
+      if (d < -180) d += 360;
+      return d;
+    }
+    let smoothedDAlpha = 0, smoothedDBeta = 0;
+    function getScreenAngleDeg() {
+      if (screen.orientation && typeof screen.orientation.angle === 'number') return screen.orientation.angle;
+      if (typeof window.orientation === 'number') return window.orientation;
+      return 0;
     }
     function handleOrientation(e) {
-      if (!clientViewer?.state.gyroEnabled) return;
-      if (e.alpha !== null) clientViewer.state.targetLon = -e.alpha;
-      if (e.beta !== null) clientViewer.state.targetLat = Math.max(-65, Math.min(65, e.beta - 90));
+      if (!clientViewer?.state.gyroEnabled || clientViewer.state.isDragging) return;
+      if (e.alpha === null || e.beta === null || Number.isNaN(Number(e.alpha)) || Number.isNaN(Number(e.beta))) return;
+      const alpha = Number(e.alpha);
+      const beta = Number(e.beta);
+      if (!gyroCalibrated) {
+        lastGyroAlpha = alpha;
+        lastGyroBeta = beta;
+        smoothedDAlpha = 0;
+        smoothedDBeta = 0;
+        gyroCalibrated = true;
+        return;
+      }
+      let dAlpha = shortestAngleDeltaDeg(alpha, lastGyroAlpha);
+      let dBeta = beta - lastGyroBeta;
+      lastGyroAlpha = alpha;
+      lastGyroBeta = beta;
+
+      // Ignora picos bruscos de calibração do sensor (ex: bússola pulando)
+      if (Math.abs(dAlpha) > 18 || Math.abs(dBeta) > 18) return;
+
+      const orient = getScreenAngleDeg();
+      if (orient === 90) { const t = dAlpha; dAlpha = -dBeta; dBeta = t; }
+      else if (orient === -90 || orient === 270) { const t = dAlpha; dAlpha = dBeta; dBeta = -t; }
+
+      if (Math.abs(dAlpha) < 0.25) dAlpha = 0;
+      if (Math.abs(dBeta) < 0.25) dBeta = 0;
+
+      smoothedDAlpha = smoothedDAlpha * 0.65 + dAlpha * 0.35;
+      smoothedDBeta = smoothedDBeta * 0.65 + dBeta * 0.35;
+
+      const stepLon = Math.max(-6, Math.min(6, smoothedDAlpha * 0.65));
+      const stepLat = Math.max(-5, Math.min(5, smoothedDBeta * 0.6));
+
+      clientViewer.state.targetLon -= stepLon;
+      clientViewer.state.targetLat = Math.max(-65, Math.min(65, clientViewer.state.targetLat + stepLat));
     }
     function toggleFullscreen() {
       const el = document.getElementById('viewer-container');
@@ -1336,7 +1377,7 @@
       else document.exitFullscreen?.();
     }
     function logoutClient() {
-      window.removeEventListener('deviceorientation', handleOrientation);
+      window.removeEventListener('deviceorientation', handleOrientation, true); resetGyroCalibration();
       clientViewer?.dispose(); clientViewer = null;
       document.getElementById('client-view').classList.add('hidden');
       if (isAdminPreview) { isAdminPreview = false; document.getElementById('admin-view').classList.remove('hidden'); }
@@ -1356,6 +1397,13 @@
         if (found) document.getElementById('login-project-subtitle').textContent = found.projectName;
       } else {
         renderProjects();
+      }
+      const splash = document.getElementById('splash-screen');
+      if (splash) {
+        setTimeout(() => {
+          splash.style.opacity = '0';
+          setTimeout(() => splash.remove(), 520);
+        }, 700);
       }
     })();
   </script>
