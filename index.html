@@ -834,18 +834,17 @@
         state.gazeTargetId = null; state.gazeStartTime = 0; state.gazeTriggered = false;
         setCameraView(initialLon, initialLat);
 
-        const texLoader = new THREE.TextureLoader();
-        texLoader.setCrossOrigin('anonymous');
-        texLoader.load(url, (texture) => {
+        const applyTextureToSphere = (texture) => {
           texture.wrapS = THREE.RepeatWrapping;
           texture.wrapT = THREE.ClampToEdgeWrapping;
-          texture.generateMipmaps = true;
-          texture.minFilter = THREE.LinearMipmapLinearFilter;
+          const img = texture.image;
+          const isPOT = img && ((img.width & (img.width - 1)) === 0) && ((img.height & (img.height - 1)) === 0);
+          texture.generateMipmaps = Boolean(isPOT);
+          texture.minFilter = isPOT ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
           texture.magFilter = THREE.LinearFilter;
-          texture.anisotropy = state.renderer.capabilities.getMaxAnisotropy();
+          texture.anisotropy = isPOT ? Math.min(4, state.renderer.capabilities.getMaxAnisotropy()) : 1;
           if ('SRGBColorSpace' in THREE) texture.colorSpace = THREE.SRGBColorSpace;
           else texture.encoding = THREE.sRGBEncoding;
-
           texture.flipY = true;
           texture.needsUpdate = true;
 
@@ -863,7 +862,28 @@
           skyGeo.scale(-1, 1, 1);
           state.mesh = new THREE.Mesh(skyGeo, material);
           state.scene.add(state.mesh);
-        });
+        };
+
+        const imgEl = new Image();
+        imgEl.crossOrigin = 'anonymous';
+        imgEl.onload = () => {
+          const texture = new THREE.Texture(imgEl);
+          applyTextureToSphere(texture);
+        };
+        imgEl.onerror = () => {
+          // Fallback: tenta carregar via fetch+blob se CORS bloquear <img> direto
+          fetch(url).then(r => r.blob()).then(b => {
+            const bUrl = URL.createObjectURL(b);
+            const img2 = new Image();
+            img2.onload = () => {
+              const texture = new THREE.Texture(img2);
+              applyTextureToSphere(texture);
+              setTimeout(() => URL.revokeObjectURL(bUrl), 2000);
+            };
+            img2.src = bUrl;
+          }).catch(() => {});
+        };
+        imgEl.src = url;
       };
 
       const getOrCreateHotspotEl = (key, hs, showLabel) => {
@@ -1334,39 +1354,46 @@
       if (typeof window.orientation === 'number') return window.orientation;
       return 0;
     }
+    let lastGyroTime = 0;
     function handleOrientation(e) {
       if (!clientViewer?.state.gyroEnabled || clientViewer.state.isDragging) return;
       if (e.alpha === null || e.beta === null || Number.isNaN(Number(e.alpha)) || Number.isNaN(Number(e.beta))) return;
+      const now = performance.now();
       const alpha = Number(e.alpha);
       const beta = Number(e.beta);
       if (!gyroCalibrated) {
         lastGyroAlpha = alpha;
         lastGyroBeta = beta;
+        lastGyroTime = now;
         smoothedDAlpha = 0;
         smoothedDBeta = 0;
         gyroCalibrated = true;
         return;
       }
+      const dt = Math.max(8, now - lastGyroTime);
+      lastGyroTime = now;
+
       let dAlpha = shortestAngleDeltaDeg(alpha, lastGyroAlpha);
       let dBeta = beta - lastGyroBeta;
       lastGyroAlpha = alpha;
       lastGyroBeta = beta;
 
-      // Ignora picos bruscos de calibração do sensor (ex: bússola pulando)
-      if (Math.abs(dAlpha) > 18 || Math.abs(dBeta) > 18) return;
+      // Em alguns Androids o compasso salta 180° ou >25° num único frame
+      if (Math.abs(dAlpha) > 25 || Math.abs(dBeta) > 22) return;
 
       const orient = getScreenAngleDeg();
       if (orient === 90) { const t = dAlpha; dAlpha = -dBeta; dBeta = t; }
       else if (orient === -90 || orient === 270) { const t = dAlpha; dAlpha = dBeta; dBeta = -t; }
 
-      if (Math.abs(dAlpha) < 0.25) dAlpha = 0;
-      if (Math.abs(dBeta) < 0.25) dBeta = 0;
+      if (Math.abs(dAlpha) < 0.18) dAlpha = 0;
+      if (Math.abs(dBeta) < 0.18) dBeta = 0;
 
-      smoothedDAlpha = smoothedDAlpha * 0.65 + dAlpha * 0.35;
-      smoothedDBeta = smoothedDBeta * 0.65 + dBeta * 0.35;
+      const alphaBlend = Math.min(0.55, dt / 60);
+      smoothedDAlpha = smoothedDAlpha * (1 - alphaBlend) + dAlpha * alphaBlend;
+      smoothedDBeta = smoothedDBeta * (1 - alphaBlend) + dBeta * alphaBlend;
 
-      const stepLon = Math.max(-6, Math.min(6, smoothedDAlpha * 0.65));
-      const stepLat = Math.max(-5, Math.min(5, smoothedDBeta * 0.6));
+      const stepLon = Math.max(-4.5, Math.min(4.5, smoothedDAlpha * 0.55));
+      const stepLat = Math.max(-3.5, Math.min(3.5, smoothedDBeta * 0.45));
 
       clientViewer.state.targetLon -= stepLon;
       clientViewer.state.targetLat = Math.max(-65, Math.min(65, clientViewer.state.targetLat + stepLat));
