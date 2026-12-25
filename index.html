@@ -1020,6 +1020,7 @@
         const smoothFactor = state.gyroEnabled ? 0.065 : 0.12;
         state.lon += (state.targetLon - state.lon) * smoothFactor;
         state.lat += (state.targetLat - state.lat) * smoothFactor;
+        state.targetLat = Math.max(-65, Math.min(65, state.targetLat));
         state.lat = Math.max(-65, Math.min(65, state.lat));
         const phi = THREE.MathUtils.degToRad(90 - state.lat), theta = THREE.MathUtils.degToRad(state.lon);
         state.camera.up.set(0, 1, 0);
@@ -1357,6 +1358,7 @@
     }
     let smoothedDAlpha = 0, smoothedDBeta = 0;
     let gyroSamplesCount = 0;
+    let lastValidBeta = null;
     function getScreenAngleDeg() {
       if (screen.orientation && typeof screen.orientation.angle === 'number') return screen.orientation.angle;
       if (typeof window.orientation === 'number') return window.orientation;
@@ -1372,6 +1374,7 @@
       if (!gyroCalibrated) {
         lastGyroAlpha = alpha;
         lastGyroBeta = beta;
+        lastValidBeta = beta;
         lastGyroTime = now;
         smoothedDAlpha = 0;
         smoothedDBeta = 0;
@@ -1383,30 +1386,37 @@
       lastGyroTime = now;
 
       let dAlpha = shortestAngleDeltaDeg(alpha, lastGyroAlpha);
-      let dBeta = beta - lastGyroBeta;
+      let dBeta = shortestAngleDeltaDeg(beta, lastGyroBeta);
       lastGyroAlpha = alpha;
       lastGyroBeta = beta;
 
-      // Descarta os primeiros eventos após ativar/calibrar e qualquer salto de bússola/gimbal lock
       gyroSamplesCount++;
       if (gyroSamplesCount <= 3) return;
-      if (Math.abs(dAlpha) > 22 || Math.abs(dBeta) > 18) return;
+
+      // Proteção contra gimbal lock ao inclinar o celular para cima/baixo (beta próximo de ±90°/±180°)
+      const nearGimbalLock = Math.abs(beta) > 78 || (lastValidBeta !== null && Math.abs(lastValidBeta) > 78);
+      if (nearGimbalLock) {
+        // Em inclinação extrema, bloqueia o salto lateral (alpha) e limita o pitch (beta)
+        dAlpha = 0;
+        dBeta = Math.max(-3.5, Math.min(3.5, dBeta));
+      } else {
+        if (Math.abs(dAlpha) > 22 || Math.abs(dBeta) > 16) return;
+      }
+      lastValidBeta = beta;
 
       const orient = getScreenAngleDeg();
       if (orient === 90) { const t = dAlpha; dAlpha = -dBeta; dBeta = t; }
       else if (orient === -90 || orient === 270) { const t = dAlpha; dAlpha = dBeta; dBeta = -t; }
 
-      // Deadzone anti-tremor
       if (Math.abs(dAlpha) < 0.22) dAlpha = 0;
       if (Math.abs(dBeta) < 0.22) dBeta = 0;
 
-      // Filtro passa-baixa suave (sem giro brusco)
-      const alphaBlend = Math.min(0.32, dt / 90);
+      const alphaBlend = Math.min(0.30, dt / 95);
       smoothedDAlpha = smoothedDAlpha * (1 - alphaBlend) + dAlpha * alphaBlend;
       smoothedDBeta = smoothedDBeta * (1 - alphaBlend) + dBeta * alphaBlend;
 
-      const stepLon = Math.max(-2.6, Math.min(2.6, smoothedDAlpha * 0.45));
-      const stepLat = Math.max(-2.0, Math.min(2.0, smoothedDBeta * 0.40));
+      const stepLon = Math.max(-2.4, Math.min(2.4, smoothedDAlpha * 0.45));
+      const stepLat = Math.max(-1.8, Math.min(1.8, smoothedDBeta * 0.42));
 
       clientViewer.state.targetLon -= stepLon;
       clientViewer.state.targetLat = Math.max(-65, Math.min(65, clientViewer.state.targetLat + stepLat));
