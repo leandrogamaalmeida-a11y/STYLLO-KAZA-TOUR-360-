@@ -863,7 +863,7 @@
 
           const material = new THREE.MeshBasicMaterial({
             map: texture,
-            side: THREE.BackSide
+            side: THREE.DoubleSide
           });
 
           if (state.mesh) {
@@ -1432,7 +1432,7 @@
       const yawStep = Math.abs(dYawDeg) < 0.08 ? 0 : Math.max(-4.5, Math.min(4.5, dYawDeg));
       const pitchStep = Math.abs(dPitchDeg) < 0.08 ? 0 : Math.max(-4.0, Math.min(4.0, dPitchDeg));
 
-      clientViewer.state.targetLon += yawStep * 0.9;
+      clientViewer.state.targetLon -= yawStep * 0.9;
       clientViewer.state.targetLat = Math.max(-85, Math.min(85, clientViewer.state.targetLat + pitchStep * 0.9));
       void forward; void prevForward;
     }
