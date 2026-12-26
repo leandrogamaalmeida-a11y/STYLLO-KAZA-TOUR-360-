@@ -2,1131 +2,1533 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FinançasPro — Organização Financeira Pessoal</title>
-  <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#020617" />
-  <link rel="apple-touch-icon" href="icon-192.png" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Styllo Kaza — Painel de Gestão & Tour 360°</title>
+
+  <meta name="theme-color" content="#0A0A0C" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Styllo 360°" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet" />
+
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            obsidian: '#0A0A0C',
+            surface: '#141418',
+            gold: { 400: '#D4B475', 500: '#C5A059', 600: '#A8843F' }
+          },
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            serif: ['Playfair Display', 'serif'],
+            script: ['Pinyon Script', 'cursive'],
+          }
+        }
+      }
+    }
+  </script>
+
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
   <style>
-    html, body { font-family: 'Inter', sans-serif; overflow-x: hidden; max-width: 100%; }
-    *, *::before, *::after { box-sizing: border-box; }
-    input[type="number"]::-webkit-inner-spin-button,
-    input[type="number"]::-webkit-outer-spin-button { opacity: 1; }
+    body { background-color: #0A0A0C; color: #F4F4F5; font-family: 'Inter', sans-serif; overflow-x: hidden; }
+    .hotspot-pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      cursor: pointer;
+      z-index: 40;
+      pointer-events: auto !important;
+      touch-action: manipulation;
+      opacity: 0.4;
+      transition: opacity 0.2s ease;
+    }
+    .hotspot-pin:hover { opacity: 0.75; }
+    .hotspot-label {
+      position: absolute;
+      bottom: 100%;
+      left: 50%;
+      transform: translate(-50%, -10px);
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    #tour-fade { transition: opacity 0.35s ease; pointer-events: none; }
+
+    .gaze-reticle {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 28px; height: 28px; border-radius: 9999px; pointer-events: none; z-index: 35;
+      display: none; align-items: center; justify-content: center;
+    }
+    .gaze-reticle.active { display: flex; }
+    .gaze-reticle.vr-left { left: 25%; }
+    .gaze-reticle.vr-right { left: 75%; }
+    .gaze-dot {
+      width: 8px; height: 8px; border-radius: 9999px; background: #C5A059;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85), 0 0 10px rgba(197, 160, 89, 0.9);
+      transition: transform 0.15s ease;
+    }
+    .gaze-reticle.gazing .gaze-dot { transform: scale(1.35); background: #ffffff; }
+    .gaze-ring-svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+    .gaze-ring-progress { transition: stroke-dashoffset 0.05s linear; }
   </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen overflow-x-hidden">
-  <!-- Header -->
-  <header class="bg-slate-900/90 backdrop-blur border-b border-slate-800 sticky top-0 z-30">
-    <div class="max-w-5xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-bold text-lg">
-          R$
-        </div>
-        <div>
-          <h1 class="text-lg font-bold tracking-tight text-white">FinançasPro</h1>
-          <p class="text-xs text-slate-300 font-medium">Bem vindo, Leandro.</p>
-          <p id="syncStatusText" class="text-[11px] text-slate-400">Sincronização na nuvem ativa</p>
-        </div>
+<body class="min-h-screen flex flex-col">
+  <div id="splash-screen" class="fixed inset-0 z-[120] flex flex-col items-center justify-center bg-[#182230] transition-opacity duration-500 select-none">
+    <div class="relative flex flex-col items-center">
+      <div class="relative flex items-center pr-12">
+        <span class="font-script text-5xl sm:text-6xl text-gold-400 tracking-wide leading-none">Styllo Kaza</span>
+        <svg class="w-11 h-12 absolute right-0 -top-1 text-gold-400" viewBox="0 0 60 66" fill="currentColor" aria-hidden="true">
+          <g transform="translate(26, 2) rotate(18) scale(0.42)"><path d="M24 22 C16 6, 0 4, 2 18 C3 26, 14 28, 22 25 C14 28, 6 38, 14 44 C20 48, 24 38, 24 28 C24 38, 28 48, 34 44 C42 38, 34 28, 26 25 C34 28, 45 26, 46 18 C48 4, 32 6, 24 22 Z"/></g>
+          <g transform="translate(34, 21) rotate(-14) scale(0.48)"><path d="M24 22 C16 6, 0 4, 2 18 C3 26, 14 28, 22 25 C14 28, 6 38, 14 44 C20 48, 24 38, 24 28 C24 38, 28 48, 34 44 C42 38, 34 28, 26 25 C34 28, 45 26, 46 18 C48 4, 32 6, 24 22 Z"/></g>
+          <g transform="translate(11, 35) rotate(-22) scale(0.56)"><path d="M24 22 C16 6, 0 4, 2 18 C3 26, 14 28, 22 25 C14 28, 6 38, 14 44 C20 48, 24 38, 24 28 C24 38, 28 48, 34 44 C42 38, 34 28, 26 25 C34 28, 45 26, 46 18 C48 4, 32 6, 24 22 Z"/></g>
+        </svg>
       </div>
-
-      <div class="flex items-center gap-2 flex-wrap">
-        <label for="monthPicker" class="text-xs text-slate-400 font-medium">Mês:</label>
-        <input
-          type="month"
-          id="monthPicker"
-          class="bg-slate-800 border border-slate-700 text-white text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-        />
-        <button
-          id="copyPrevBtn"
-          title="Copiar categorias e gastos fixos do último mês salvo"
-          class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium px-3 py-2 rounded-lg transition cursor-pointer"
-        >
-          Copiar Mês Anterior
-        </button>
-        <button
-          id="clearMonthBtn"
-          class="bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs font-medium px-3 py-2 rounded-lg transition cursor-pointer"
-        >
-          Limpar Mês
-        </button>
-      </div>
+      <span class="font-serif text-lg tracking-[0.25em] text-gold-400/95 mt-2">360°</span>
     </div>
-  </header>
+  </div>
 
-  <main class="max-w-5xl mx-auto px-4 py-6 space-y-6">
-    <!-- Cards de Resumo -->
-    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-        <p class="text-xs text-slate-400 font-medium">Renda Total</p>
-        <p id="summaryIncome" class="text-xl sm:text-2xl font-bold text-emerald-400 mt-1">R$ 0,00</p>
-        <p id="summaryIncomeSub" class="text-[11px] text-slate-500 mt-1">Base + Comissões</p>
-      </div>
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-        <p class="text-xs text-slate-400 font-medium">Gasto Total</p>
-        <p id="summaryExpenses" class="text-xl sm:text-2xl font-bold text-rose-400 mt-1">R$ 0,00</p>
-        <p id="summaryExpensesSub" class="text-[11px] text-slate-500 mt-1">0 itens cadastrados</p>
-      </div>
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-        <p class="text-xs text-slate-400 font-medium">Sobra do Mês</p>
-        <p id="summaryLeftover" class="text-xl sm:text-2xl font-bold text-sky-400 mt-1">R$ 0,00</p>
-        <p id="summaryLeftoverSub" class="text-[11px] text-slate-500 mt-1">Disponível p/ dividir</p>
-      </div>
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-        <p class="text-xs text-slate-400 font-medium">Comissão Mínima</p>
-        <p id="summaryMinComm" class="text-xl sm:text-2xl font-bold text-amber-400 mt-1">R$ 0,00</p>
-        <p class="text-[11px] text-slate-500 mt-1">P/ cobrir os gastos</p>
-      </div>
-    </section>
+  <div id="toast" class="fixed bottom-6 right-6 z-[100] hidden items-center gap-3 bg-surface border border-gold-500/40 text-stone-100 px-5 py-3 rounded-xl shadow-2xl">
+    <i data-lucide="check-circle-2" class="w-5 h-5 text-gold-500"></i>
+    <span id="toast-msg" class="text-sm font-medium"></span>
+  </div>
 
-    <!-- Entradas: Salário Base + Comissões -->
-    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-5">
-      <div class="flex items-center justify-between">
-        <h2 class="text-base font-bold text-white flex items-center gap-2">
-          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-          Entradas do Mês
-        </h2>
-        <span id="totalCommissionsBadge" class="text-xs font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 px-2.5 py-1 rounded-full">
-          Comissões: R$ 0,00
-        </span>
-      </div>
-
-      <div class="grid md:grid-cols-3 gap-4 items-end">
-        <div class="md:col-span-1">
-          <label for="baseSalary" class="block text-xs font-medium text-slate-400 mb-1.5">Salário Base (R$)</label>
-          <input
-            type="number"
-            step="0.01"
-            min="0"
-            id="baseSalary"
-            placeholder="0.00"
-            class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500"
-          />
+  <!-- ==================== PAINEL ADMIN ==================== -->
+  <div id="admin-view" class="flex-1 flex flex-col">
+    <header class="sticky top-0 z-40 bg-obsidian/90 backdrop-blur-md border-b border-white/10">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
+        <div class="flex items-baseline gap-3 select-none">
+          <div class="relative flex items-center pr-12">
+            <span class="font-script text-4xl sm:text-5xl text-stone-100 tracking-wide leading-none">Styllo Kaza</span>
+            <svg class="w-11 h-12 absolute right-0 top-0 text-gold-500" viewBox="0 0 60 66" fill="currentColor" aria-hidden="true">
+              <g transform="translate(26, 2) rotate(18) scale(0.42)"><path d="M24 22 C16 6, 0 4, 2 18 C3 26, 14 28, 22 25 C14 28, 6 38, 14 44 C20 48, 24 38, 24 28 C24 38, 28 48, 34 44 C42 38, 34 28, 26 25 C34 28, 45 26, 46 18 C48 4, 32 6, 24 22 Z"/></g>
+              <g transform="translate(34, 21) rotate(-14) scale(0.48)"><path d="M24 22 C16 6, 0 4, 2 18 C3 26, 14 28, 22 25 C14 28, 6 38, 14 44 C20 48, 24 38, 24 28 C24 38, 28 48, 34 44 C42 38, 34 28, 26 25 C34 28, 45 26, 46 18 C48 4, 32 6, 24 22 Z"/></g>
+              <g transform="translate(11, 35) rotate(-22) scale(0.56)"><path d="M24 22 C16 6, 0 4, 2 18 C3 26, 14 28, 22 25 C14 28, 6 38, 14 44 C20 48, 24 38, 24 28 C24 38, 28 48, 34 44 C42 38, 34 28, 26 25 C34 28, 45 26, 46 18 C48 4, 32 6, 24 22 Z"/></g>
+            </svg>
+          </div>
+          <span class="font-serif text-lg sm:text-2xl text-gold-400 font-semibold tracking-wide">(Tour 360°)</span>
         </div>
 
-        <div class="md:col-span-2">
-          <label class="block text-xs font-medium text-slate-400 mb-1.5">Adicionar Comissão (variável)</label>
-          <div class="flex flex-col sm:flex-row gap-2">
-            <input
-              type="text"
-              id="commDesc"
-              placeholder="Descrição (ex: Venda projeto cozinha)"
-              class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            />
-            <input
-              type="number"
-              step="0.01"
-              min="0"
-              id="commAmount"
-              placeholder="Valor (R$)"
-              class="w-full sm:w-36 bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            />
-            <button
-              id="addCommBtn"
-              class="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm px-4 py-2.5 rounded-xl transition cursor-pointer whitespace-nowrap"
-            >
-              + Adicionar
-            </button>
+        <button onclick="openNewProjectModal()" class="inline-flex items-center gap-2 bg-gold-500 hover:bg-gold-400 text-obsidian font-semibold px-4 sm:px-5 py-2.5 rounded-xl transition text-sm">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>Novo Cliente / Projeto</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+      <div class="mb-8">
+        <h1 class="font-serif text-3xl sm:text-4xl text-stone-100">Painel de Administração</h1>
+        <p class="text-stone-400 mt-1.5 text-sm sm:text-base">Gerencie clientes, logins e tours 360.</p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-10">
+        <div class="bg-surface border border-white/5 rounded-2xl p-6 flex items-center justify-between">
+          <div>
+            <p class="text-xs uppercase tracking-wider text-stone-400 font-medium">Total de Projetos</p>
+            <p id="stat-projects" class="text-3xl font-bold text-stone-100 mt-2">0</p>
+          </div>
+          <div class="w-12 h-12 rounded-xl bg-gold-500/10 border border-gold-500/20 flex items-center justify-center text-gold-500">
+            <i data-lucide="folder-kanban" class="w-6 h-6"></i>
           </div>
         </div>
+
+        <div class="bg-surface border border-white/5 rounded-2xl p-6 flex items-center justify-between">
+          <div>
+            <p class="text-xs uppercase tracking-wider text-stone-400 font-medium">Clientes Ativos</p>
+            <p id="stat-clients" class="text-3xl font-bold text-stone-100 mt-2">0</p>
+          </div>
+          <div class="w-12 h-12 rounded-xl bg-gold-500/10 border border-gold-500/20 flex items-center justify-center text-gold-500">
+            <i data-lucide="users" class="w-6 h-6"></i>
+          </div>
+        </div>
+
+        <button onclick="openAccessModal()" class="text-left bg-surface hover:border-gold-500/40 border border-white/5 rounded-2xl p-6 flex items-center justify-between transition group">
+          <div>
+            <p class="text-xs uppercase tracking-wider text-stone-400 font-medium flex items-center gap-1.5">
+              Acessos Mensais
+              <span class="text-[10px] text-gold-400 group-hover:underline">Ver detalhes</span>
+            </p>
+            <p id="stat-monthly-views" class="text-3xl font-bold text-stone-100 mt-2">0</p>
+          </div>
+          <div class="w-12 h-12 rounded-xl bg-gold-500/10 border border-gold-500/20 flex items-center justify-center text-gold-500">
+            <i data-lucide="bar-chart-3" class="w-6 h-6"></i>
+          </div>
+        </button>
       </div>
 
-      <div id="commissionsList" class="space-y-2"></div>
-    </section>
-
-    <!-- Categorias e Itens de Despesa -->
-    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-5">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <h2 class="text-base font-bold text-white flex items-center gap-2">
-          <span class="w-2 h-2 rounded-full bg-rose-400"></span>
-          Categorias & Itens de Despesa
-        </h2>
-        <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto">
-          <label class="bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-sm font-medium px-3.5 py-2 rounded-xl transition cursor-pointer whitespace-nowrap">
-            📄 Importar Fatura
-            <input type="file" id="invoiceFileInput" accept=".pdf,image/*" class="hidden" />
-          </label>
-          <input
-            type="text"
-            id="newCategoryName"
-            placeholder="Nova categoria..."
-            class="min-w-0 flex-1 sm:w-44 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
-          />
-          <button
-            id="addCategoryBtn"
-            class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-sm font-medium px-3.5 py-2 rounded-xl transition cursor-pointer whitespace-nowrap"
-          >
-            + Categoria
-          </button>
+      <div id="projects-header" class="hidden items-center justify-between mb-5">
+        <h2 class="text-lg font-semibold text-stone-100">Projeto Cadastrado</h2>
+        <div class="relative w-64">
+          <i data-lucide="search" class="w-4 h-4 text-stone-500 absolute left-3 top-1/2 -translate-y-1/2"></i>
+          <input id="search-input" type="text" oninput="renderProjects()" placeholder="Buscar cliente ou projeto..." class="w-full bg-surface border border-white/10 rounded-xl pl-9 pr-3 py-2 text-sm text-stone-100 placeholder-stone-500 focus:outline-none focus:border-gold-500" />
         </div>
       </div>
 
-      <div id="categoriesContainer" class="space-y-4"></div>
-    </section>
+      <div id="projects-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
 
-    <!-- Divisão da Sobra: Economia × Emergências × Gastos Adicionais -->
-    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-5">
-      <div class="flex flex-wrap items-center justify-between gap-3">
+      <div id="empty-state" class="hidden bg-surface border border-dashed border-white/10 rounded-2xl p-12 text-center">
+        <p class="text-base font-medium text-stone-300">Nenhum projeto cadastrado ainda</p>
+      </div>
+    </main>
+  </div>
+
+  <!-- ==================== MODAL RELATÓRIO DE ACESSOS MENSAIS ==================== -->
+  <div id="access-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-surface border border-white/10 rounded-2xl w-full max-w-3xl max-h-[85vh] flex flex-col shadow-2xl">
+      <div class="px-6 py-4 border-b border-white/10 flex items-center justify-between">
         <div>
-          <h2 class="text-base font-bold text-white flex items-center gap-2">
-            <span class="w-2 h-2 rounded-full bg-sky-400"></span>
-            Divisão da Sobra (Economia × Emergências × Gastos Adicionais)
-          </h2>
-          <p class="text-xs text-slate-400 mt-0.5">Ajuste a porcentagem desejada para dividir o valor que sobrou no mês.</p>
+          <h3 class="font-serif text-xl text-stone-100">Acessos Mensais</h3>
+          <p id="access-month-label" class="text-xs text-stone-400 mt-0.5"></p>
         </div>
-        <div class="flex items-center gap-1.5 flex-wrap">
-          <button data-savings="40" data-emergency="40" data-extra="20" class="split-preset bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium px-2.5 py-1.5 rounded-lg cursor-pointer">40/40/20</button>
-          <button data-savings="50" data-emergency="30" data-extra="20" class="split-preset bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium px-2.5 py-1.5 rounded-lg cursor-pointer">50/30/20</button>
-          <button data-savings="34" data-emergency="33" data-extra="33" class="split-preset bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium px-2.5 py-1.5 rounded-lg cursor-pointer">34/33/33</button>
-        </div>
+        <button onclick="closeAccessModal()" class="text-stone-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
       </div>
-
-      <div id="negativeWarning" class="hidden bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm rounded-xl p-3.5">
-        Atenção: seus gastos estão maiores que a renda total deste mês. Não há sobra disponível para dividir.
-      </div>
-
-      <div class="space-y-3">
-        <div class="space-y-1">
-          <div class="flex justify-between text-xs font-semibold">
-            <span class="text-sky-400">Economia: <span id="savingsPctLabel">40%</span></span>
-            <span id="savingsShareLabel" class="text-slate-400">R$ 0,00</span>
-          </div>
-          <input
-            type="range"
-            id="savingsRange"
-            min="0"
-            max="100"
-            value="40"
-            class="w-full accent-sky-500 cursor-pointer"
-          />
-        </div>
-
-        <div class="space-y-1">
-          <div class="flex justify-between text-xs font-semibold">
-            <span class="text-amber-400">Emergências: <span id="emergencyPctLabel">40%</span></span>
-            <span id="emergencyShareLabel" class="text-slate-400">R$ 0,00</span>
-          </div>
-          <input
-            type="range"
-            id="emergencyRange"
-            min="0"
-            max="100"
-            value="40"
-            class="w-full accent-amber-500 cursor-pointer"
-          />
-        </div>
-
-        <div class="space-y-1">
-          <div class="flex justify-between text-xs font-semibold">
-            <span class="text-purple-400">Gastos Adicionais: <span id="extraPctLabel">20%</span></span>
-            <span id="extraShareLabel" class="text-slate-400">R$ 0,00</span>
-          </div>
-          <input
-            type="range"
-            id="extraRange"
-            min="0"
-            max="100"
-            value="20"
-            class="w-full accent-purple-500 cursor-pointer"
-          />
-        </div>
-      </div>
-
-      <div class="grid sm:grid-cols-3 gap-4">
-        <div class="bg-sky-500/10 border border-sky-500/25 rounded-xl p-4">
-          <p class="text-xs text-sky-300 font-medium">Para Economia (<span id="savingsPctCard">40%</span>)</p>
-          <p id="savingsAmount" class="text-2xl font-bold text-white mt-1">R$ 0,00</p>
-        </div>
-        <div class="bg-amber-500/10 border border-amber-500/25 rounded-xl p-4">
-          <p class="text-xs text-amber-300 font-medium">Para Emergências (<span id="emergencyPctCard">40%</span>)</p>
-          <p id="emergencyAmount" class="text-2xl font-bold text-white mt-1">R$ 0,00</p>
-        </div>
-        <div class="bg-purple-500/10 border border-purple-500/25 rounded-xl p-4">
-          <p class="text-xs text-purple-300 font-medium">Gastos Adicionais (<span id="extraPctCard">20%</span>)</p>
-          <p id="extraAmount" class="text-2xl font-bold text-white mt-1">R$ 0,00</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- Histórico dos Meses Salvos -->
-    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="p-6 overflow-y-auto space-y-6">
         <div>
-          <h2 class="text-base font-bold text-white flex items-center gap-2">
-            <span class="w-2 h-2 rounded-full bg-violet-400"></span>
-            Histórico de Meses Salvos
-          </h2>
-          <p class="text-xs text-slate-400 mt-0.5">Clique em qualquer mês para visualizar ou editar. Os dados são sincronizados automaticamente com a nuvem.</p>
+          <p class="text-xs font-semibold uppercase tracking-wider text-gold-400 mb-3">Visualizações por Projeto / Cliente</p>
+          <div id="access-summary-list" class="space-y-2"></div>
         </div>
-        <div class="flex gap-2">
-          <button id="exportJsonBtn" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium px-3 py-1.5 rounded-lg cursor-pointer">
-            Fazer Backup (.json)
-          </button>
-          <label class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium px-3 py-1.5 rounded-lg cursor-pointer">
-            Restaurar Backup
-            <input type="file" id="importJsonInput" accept=".json" class="hidden" />
-          </label>
-        </div>
-      </div>
-
-      <div id="historyContainer" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
-    </section>
-  </main>
-
-  <footer class="max-w-5xl mx-auto px-4 py-6 text-center text-xs text-slate-500">
-    FinançasPro • Sincronizado automaticamente via Supabase.
-  </footer>
-
-  <script>
-    const STORAGE_KEY = 'financas_pro_historico_v1';
-
-    const DEFAULT_CATEGORIES = [
-      {
-        id: 'cat-moradia',
-        name: 'Moradia e Contas',
-        items: [
-          { id: 'i1', name: 'Aluguel', value: 1500.00 },
-          { id: 'i2', name: 'Energia', value: 150.00 },
-          { id: 'i3', name: 'Água', value: 150.00 },
-          { id: 'i4', name: 'Gás', value: 140.00 }
-        ]
-      },
-      {
-        id: 'cat-alimentacao',
-        name: 'Alimentação',
-        items: [
-          { id: 'i5', name: 'Compras (Supermercado)', value: 700.00 },
-          { id: 'i6', name: 'Lanche do escritório', value: 60.00 }
-        ]
-      },
-      {
-        id: 'cat-saude-edu',
-        name: 'Saúde e Educação',
-        items: [
-          { id: 'i7', name: 'Faculdade (Uniasselvi)', value: 50.10 },
-          { id: 'i8', name: 'Eagle (Muay Thai)', value: 120.00 }
-        ]
-      },
-      {
-        id: 'cat-servicos',
-        name: 'Serviços e Cuidados',
-        items: [
-          { id: 'i9', name: 'TIM (Internet)', value: 53.00 },
-          { id: 'i10', name: 'YouTube Premium', value: 27.00 },
-          { id: 'i11', name: 'Google One', value: 10.00 },
-          { id: 'i12', name: 'Corte de Cabelo', value: 40.00 }
-        ]
-      }
-    ];
-
-    function getCurrentMonthKey() {
-      const now = new Date();
-      const y = now.getFullYear();
-      const m = String(now.getMonth() + 1).padStart(2, '0');
-      return `${y}-${m}`;
-    }
-
-    function formatBRL(val) {
-      return (Number(val) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-    }
-
-    function formatMonthLabel(monthKey) {
-      if (!monthKey) return '';
-      const [y, m] = monthKey.split('-');
-      const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
-      return `${months[parseInt(m, 10) - 1]}/${y}`;
-    }
-
-    function uid() {
-      return 'id-' + Math.random().toString(36).slice(2, 9);
-    }
-
-    function loadAllData() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        return raw ? JSON.parse(raw) : {};
-      } catch {
-        return {};
-      }
-    }
-
-    function saveAllData(data) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-      if (typeof window.__agendarSyncServidor === 'function') {
-        window.__agendarSyncServidor();
-      }
-    }
-
-    let allMonths = loadAllData();
-    let currentMonth = getCurrentMonthKey();
-
-    function createDefaultMonthState() {
-      return {
-        baseSalary: 2300.00,
-        commissions: [],
-        savingsPct: 40,
-        emergencyPct: 40,
-        extraPct: 20,
-        categories: JSON.parse(JSON.stringify(DEFAULT_CATEGORIES))
-      };
-    }
-
-    function ensureSplitFields(state) {
-      if (typeof state.savingsPct !== 'number' || isNaN(state.savingsPct)) state.savingsPct = 40;
-      if (typeof state.emergencyPct !== 'number' || isNaN(state.emergencyPct)) {
-        state.emergencyPct = Math.max(0, 100 - state.savingsPct);
-      }
-      if (typeof state.extraPct !== 'number' || isNaN(state.extraPct)) {
-        state.extraPct = Math.max(0, 100 - state.savingsPct - state.emergencyPct);
-      }
-    }
-
-    if (!allMonths[currentMonth]) {
-      allMonths[currentMonth] = createDefaultMonthState();
-      saveAllData(allMonths);
-    }
-
-    function getState() {
-      if (!allMonths[currentMonth]) {
-        allMonths[currentMonth] = createDefaultMonthState();
-      }
-      ensureSplitFields(allMonths[currentMonth]);
-      return allMonths[currentMonth];
-    }
-
-    function persistAndRender() {
-      saveAllData(allMonths);
-      render();
-    }
-
-    function computeTotals(state) {
-      const base = Number(state.baseSalary) || 0;
-      const commTotal = (state.commissions || []).reduce((s, c) => s + (Number(c.value) || 0), 0);
-      const totalIncome = base + commTotal;
-      let totalExpenses = 0;
-      let itemCount = 0;
-      (state.categories || []).forEach(cat => {
-        (cat.items || []).forEach(it => {
-          totalExpenses += Number(it.value) || 0;
-          itemCount++;
-        });
-      });
-      const leftover = totalIncome - totalExpenses;
-      const minComm = Math.max(0, totalExpenses - base);
-      return { base, commTotal, totalIncome, totalExpenses, itemCount, leftover, minComm };
-    }
-
-    // Elementos DOM
-    const monthPicker = document.getElementById('monthPicker');
-    const baseSalaryInput = document.getElementById('baseSalary');
-    const commDescInput = document.getElementById('commDesc');
-    const commAmountInput = document.getElementById('commAmount');
-    const commissionsList = document.getElementById('commissionsList');
-    const categoriesContainer = document.getElementById('categoriesContainer');
-    const savingsRange = document.getElementById('savingsRange');
-    const emergencyRange = document.getElementById('emergencyRange');
-    const extraRange = document.getElementById('extraRange');
-    const historyContainer = document.getElementById('historyContainer');
-
-    monthPicker.value = currentMonth;
-
-    monthPicker.addEventListener('change', (e) => {
-      if (!e.target.value) return;
-      currentMonth = e.target.value;
-      if (!allMonths[currentMonth]) {
-        allMonths[currentMonth] = createDefaultMonthState();
-        saveAllData(allMonths);
-      }
-      render();
-    });
-
-    baseSalaryInput.addEventListener('input', (e) => {
-      getState().baseSalary = parseFloat(e.target.value) || 0;
-      persistAndRender();
-    });
-
-    document.getElementById('addCommBtn').addEventListener('click', () => {
-      const desc = commDescInput.value.trim() || 'Comissão';
-      const val = parseFloat(commAmountInput.value);
-      if (isNaN(val) || val <= 0) return;
-      getState().commissions.push({ id: uid(), desc, value: val });
-      commDescInput.value = '';
-      commAmountInput.value = '';
-      persistAndRender();
-    });
-
-    commAmountInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') document.getElementById('addCommBtn').click();
-    });
-
-    document.getElementById('addCategoryBtn').addEventListener('click', () => {
-      const input = document.getElementById('newCategoryName');
-      const name = input.value.trim();
-      if (!name) return;
-      getState().categories.push({ id: uid(), name, items: [] });
-      input.value = '';
-      persistAndRender();
-    });
-
-    function adjustThreeWaySplit(changedKey, newVal) {
-      const st = getState();
-      const val = Math.max(0, Math.min(100, parseInt(newVal, 10) || 0));
-      const rem = 100 - val;
-
-      const others = ['savingsPct', 'emergencyPct', 'extraPct'].filter(k => k !== changedKey);
-      const o1 = others[0];
-      const o2 = others[1];
-
-      const currentSum = (st[o1] || 0) + (st[o2] || 0);
-      st[changedKey] = val;
-
-      if (currentSum === 0) {
-        st[o1] = Math.round(rem / 2);
-        st[o2] = rem - st[o1];
-      } else {
-        st[o1] = Math.round((st[o1] / currentSum) * rem);
-        st[o2] = rem - st[o1];
-      }
-      persistAndRender();
-    }
-
-    savingsRange.addEventListener('input', (e) => adjustThreeWaySplit('savingsPct', e.target.value));
-    emergencyRange.addEventListener('input', (e) => adjustThreeWaySplit('emergencyPct', e.target.value));
-    extraRange.addEventListener('input', (e) => adjustThreeWaySplit('extraPct', e.target.value));
-
-    document.querySelectorAll('.split-preset').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const st = getState();
-        st.savingsPct = parseInt(btn.dataset.savings, 10);
-        st.emergencyPct = parseInt(btn.dataset.emergency, 10);
-        st.extraPct = parseInt(btn.dataset.extra, 10);
-        persistAndRender();
-      });
-    });
-
-    document.getElementById('copyPrevBtn').addEventListener('click', () => {
-      const keys = Object.keys(allMonths).filter(k => k < currentMonth).sort();
-      if (keys.length === 0) {
-        alert('Ainda não há um mês anterior salvo para copiar.');
-        return;
-      }
-      const prev = allMonths[keys[keys.length - 1]];
-      ensureSplitFields(prev);
-      if (!confirm(`Copiar salário base, categorias e gastos fixos de ${formatMonthLabel(keys[keys.length - 1])} para ${formatMonthLabel(currentMonth)}?`)) return;
-      allMonths[currentMonth] = {
-        baseSalary: prev.baseSalary,
-        commissions: [],
-        savingsPct: prev.savingsPct,
-        emergencyPct: prev.emergencyPct,
-        extraPct: prev.extraPct,
-        categories: JSON.parse(JSON.stringify(prev.categories))
-      };
-      persistAndRender();
-    });
-
-    document.getElementById('clearMonthBtn').addEventListener('click', () => {
-      if (!confirm(`Limpar todos os dados de ${formatMonthLabel(currentMonth)}?`)) return;
-      allMonths[currentMonth] = {
-        baseSalary: 0,
-        commissions: [],
-        savingsPct: 40,
-        emergencyPct: 40,
-        extraPct: 20,
-        categories: []
-      };
-      persistAndRender();
-    });
-
-    document.getElementById('exportJsonBtn').addEventListener('click', () => {
-      const blob = new Blob([JSON.stringify(allMonths, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `financas-pro-backup-${currentMonth}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-    });
-
-    document.getElementById('importJsonInput').addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const parsed = JSON.parse(reader.result);
-          if (typeof parsed === 'object' && parsed !== null) {
-            allMonths = parsed;
-            if (!allMonths[currentMonth]) {
-              const firstKey = Object.keys(allMonths).sort().pop();
-              if (firstKey) currentMonth = firstKey;
-            }
-            monthPicker.value = currentMonth;
-            persistAndRender();
-            alert('Backup restaurado com sucesso!');
-          }
-        } catch {
-          alert('Arquivo inválido.');
-        }
-      };
-      reader.readAsText(file);
-    });
-
-    function render() {
-      const state = getState();
-      const totals = computeTotals(state);
-
-      // Resumo
-      document.getElementById('summaryIncome').textContent = formatBRL(totals.totalIncome);
-      document.getElementById('summaryIncomeSub').textContent = `Base ${formatBRL(totals.base)} + Com. ${formatBRL(totals.commTotal)}`;
-      document.getElementById('summaryExpenses').textContent = formatBRL(totals.totalExpenses);
-      document.getElementById('summaryExpensesSub').textContent = `${totals.itemCount} itens cadastrados`;
-      const leftoverEl = document.getElementById('summaryLeftover');
-      leftoverEl.textContent = formatBRL(totals.leftover);
-      leftoverEl.className = `text-xl sm:text-2xl font-bold mt-1 ${totals.leftover < 0 ? 'text-rose-400' : 'text-sky-400'}`;
-      document.getElementById('summaryMinComm').textContent = formatBRL(totals.minComm);
-
-      document.getElementById('totalCommissionsBadge').textContent = `Comissões: ${formatBRL(totals.commTotal)}`;
-      if (document.activeElement !== baseSalaryInput) {
-        baseSalaryInput.value = state.baseSalary;
-      }
-
-      // Lista de Comissões
-      commissionsList.innerHTML = '';
-      if (state.commissions.length === 0) {
-        commissionsList.innerHTML = `<p class="text-xs text-slate-500 italic">Nenhuma comissão adicionada neste mês.</p>`;
-      } else {
-        state.commissions.forEach(c => {
-          const row = document.createElement('div');
-          row.className = 'flex items-center justify-between bg-slate-800/70 border border-slate-700/60 rounded-xl px-3.5 py-2';
-          row.innerHTML = `
-            <span class="text-sm text-slate-200">${c.desc}</span>
-            <div class="flex items-center gap-3">
-              <span class="text-sm font-semibold text-emerald-400">${formatBRL(c.value)}</span>
-              <button class="text-slate-400 hover:text-rose-400 text-xs font-bold cursor-pointer" title="Remover">✕</button>
-            </div>
-          `;
-          row.querySelector('button').addEventListener('click', () => {
-            state.commissions = state.commissions.filter(x => x.id !== c.id);
-            persistAndRender();
-          });
-          commissionsList.appendChild(row);
-        });
-      }
-
-      // Categorias
-      categoriesContainer.innerHTML = '';
-      if (state.categories.length === 0) {
-        categoriesContainer.innerHTML = `<p class="text-sm text-slate-500 italic">Nenhuma categoria criada. Adicione uma acima para começar.</p>`;
-      } else {
-        state.categories.forEach(cat => {
-          const catSum = cat.items.reduce((s, i) => s + (Number(i.value) || 0), 0);
-          const card = document.createElement('div');
-          card.className = 'bg-slate-800/50 border border-slate-700/70 rounded-xl p-4 space-y-3';
-
-          const header = document.createElement('div');
-          header.className = 'flex items-center justify-between gap-2 pb-2 border-b border-slate-700/60';
-          header.innerHTML = `
-            <h3 class="text-sm font-bold text-white">${cat.name}</h3>
-            <div class="flex items-center gap-3">
-              <span class="text-xs font-semibold text-rose-300">${formatBRL(catSum)}</span>
-              <button class="del-cat text-slate-400 hover:text-rose-400 text-xs cursor-pointer" title="Excluir categoria">Excluir</button>
-            </div>
-          `;
-          header.querySelector('.del-cat').addEventListener('click', () => {
-            if (!confirm(`Excluir a categoria "${cat.name}" e todos os seus itens?`)) return;
-            state.categories = state.categories.filter(x => x.id !== cat.id);
-            persistAndRender();
-          });
-          card.appendChild(header);
-
-          // Itens
-          const itemsWrap = document.createElement('div');
-          itemsWrap.className = 'space-y-2';
-          cat.items.forEach(item => {
-            const row = document.createElement('div');
-            row.className = 'flex items-center gap-2';
-            row.innerHTML = `
-              <input type="text" value="${item.name.replace(/"/g, '&quot;')}" class="item-name min-w-0 flex-1 bg-slate-900 border border-slate-700/80 rounded-lg px-2.5 py-1.5 text-sm text-slate-200 focus:outline-none focus:ring-1 focus:ring-rose-500" />
-              <input type="number" step="0.01" min="0" value="${item.value}" class="item-val shrink-0 w-24 sm:w-32 bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1.5 text-sm text-right text-white font-medium focus:outline-none focus:ring-1 focus:ring-rose-500" />
-              <button class="del-item text-slate-400 hover:text-rose-400 px-1.5 text-xs font-bold cursor-pointer" title="Remover item">✕</button>
-            `;
-            row.querySelector('.item-name').addEventListener('change', (e) => {
-              item.name = e.target.value.trim() || 'Item';
-              saveAllData(allMonths);
-            });
-            row.querySelector('.item-val').addEventListener('change', (e) => {
-              item.value = parseFloat(e.target.value) || 0;
-              persistAndRender();
-            });
-            row.querySelector('.del-item').addEventListener('click', () => {
-              cat.items = cat.items.filter(x => x.id !== item.id);
-              persistAndRender();
-            });
-            itemsWrap.appendChild(row);
-          });
-          card.appendChild(itemsWrap);
-
-          // Adicionar novo item na categoria
-          const addRow = document.createElement('div');
-          addRow.className = 'flex items-center gap-2 pt-2';
-          addRow.innerHTML = `
-            <input type="text" placeholder="Novo item..." class="new-item-name min-w-0 flex-1 bg-slate-900/60 border border-dashed border-slate-600 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500" />
-            <input type="number" step="0.01" min="0" placeholder="Valor" class="new-item-val shrink-0 w-20 sm:w-28 bg-slate-900/60 border border-dashed border-slate-600 rounded-lg px-2 py-1.5 text-xs text-right text-white focus:outline-none focus:border-emerald-500" />
-            <button class="add-item-btn shrink-0 bg-slate-700 hover:bg-slate-600 text-white text-xs font-medium px-2.5 py-1.5 rounded-lg cursor-pointer">+ Item</button>
-          `;
-          const addItemAction = () => {
-            const name = addRow.querySelector('.new-item-name').value.trim();
-            const val = parseFloat(addRow.querySelector('.new-item-val').value) || 0;
-            if (!name) return;
-            cat.items.push({ id: uid(), name, value: val });
-            persistAndRender();
-          };
-          addRow.querySelector('.add-item-btn').addEventListener('click', addItemAction);
-          addRow.querySelector('.new-item-val').addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') addItemAction();
-          });
-          card.appendChild(addRow);
-
-          categoriesContainer.appendChild(card);
-        });
-      }
-
-      // Divisão da sobra (3 partes)
-      const sPct = state.savingsPct;
-      const ePct = state.emergencyPct;
-      const xPct = state.extraPct;
-
-      savingsRange.value = sPct;
-      emergencyRange.value = ePct;
-      extraRange.value = xPct;
-
-      const positiveLeftover = Math.max(0, totals.leftover);
-      const sVal = positiveLeftover * (sPct / 100);
-      const eVal = positiveLeftover * (ePct / 100);
-      const xVal = positiveLeftover * (xPct / 100);
-
-      document.getElementById('savingsPctLabel').textContent = `${sPct}%`;
-      document.getElementById('emergencyPctLabel').textContent = `${ePct}%`;
-      document.getElementById('extraPctLabel').textContent = `${xPct}%`;
-
-      document.getElementById('savingsShareLabel').textContent = formatBRL(sVal);
-      document.getElementById('emergencyShareLabel').textContent = formatBRL(eVal);
-      document.getElementById('extraShareLabel').textContent = formatBRL(xVal);
-
-      document.getElementById('savingsPctCard').textContent = `${sPct}%`;
-      document.getElementById('emergencyPctCard').textContent = `${ePct}%`;
-      document.getElementById('extraPctCard').textContent = `${xPct}%`;
-
-      document.getElementById('savingsAmount').textContent = formatBRL(sVal);
-      document.getElementById('emergencyAmount').textContent = formatBRL(eVal);
-      document.getElementById('extraAmount').textContent = formatBRL(xVal);
-      document.getElementById('negativeWarning').classList.toggle('hidden', totals.leftover >= 0);
-
-      // Histórico de meses salvos
-      historyContainer.innerHTML = '';
-      const sortedKeys = Object.keys(allMonths).sort().reverse();
-      sortedKeys.forEach(k => {
-        const mState = allMonths[k];
-        const mTot = computeTotals(mState);
-        const isActive = k === currentMonth;
-        const card = document.createElement('button');
-        card.type = 'button';
-        card.className = `text-left rounded-xl p-3.5 border transition cursor-pointer ${
-          isActive
-            ? 'bg-emerald-500/10 border-emerald-500/50'
-            : 'bg-slate-800/50 border-slate-700/70 hover:bg-slate-800'
-        }`;
-        card.innerHTML = `
-          <div class="flex items-center justify-between mb-1.5">
-            <span class="text-sm font-bold text-white">${formatMonthLabel(k)}</span>
-            ${isActive ? '<span class="text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full">Atual</span>' : ''}
-          </div>
-          <div class="text-xs text-slate-400 space-y-0.5">
-            <div class="flex justify-between"><span>Renda:</span><span class="text-emerald-400 font-medium">${formatBRL(mTot.totalIncome)}</span></div>
-            <div class="flex justify-between"><span>Gastos:</span><span class="text-rose-400 font-medium">${formatBRL(mTot.totalExpenses)}</span></div>
-            <div class="flex justify-between pt-1 border-t border-slate-700/60"><span>Sobra:</span><span class="${mTot.leftover < 0 ? 'text-rose-400' : 'text-sky-400'} font-bold">${formatBRL(mTot.leftover)}</span></div>
-          </div>
-        `;
-        card.addEventListener('click', () => {
-          currentMonth = k;
-          monthPicker.value = k;
-          render();
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        });
-        historyContainer.appendChild(card);
-      });
-    }
-
-    render();
-
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js');
-    }
-  </script>
-
-  <!-- Sincronização definitiva no servidor Supabase -->
-  <script>
-    const SUPABASE_URL = 'https://kjdqbrdmofojnblfktfb.supabase.co';
-    const SUPABASE_KEY = 'sb_publishable_JOu3GkITsmtcqByTJfrgag_uxh1xcXI';
-    const SYNC_HEADERS = {
-      'apikey': SUPABASE_KEY,
-      'Authorization': `Bearer ${SUPABASE_KEY}`,
-      'Content-Type': 'application/json',
-      'Prefer': 'resolution=merge-duplicates,return=minimal'
-    };
-
-    const syncStatusEl = document.getElementById('syncStatusText');
-    let syncTimer = null;
-    let isPulling = false;
-    let cloudReady = false;
-    let hasPendingSave = false;
-
-    function setSyncStatus(texto, corClass = 'text-slate-400') {
-      if (!syncStatusEl) return;
-      syncStatusEl.textContent = texto;
-      syncStatusEl.className = `text-[11px] ${corClass}`;
-    }
-
-    async function puxarDaNuvem() {
-      isPulling = true;
-      setSyncStatus('Carregando do servidor...', 'text-amber-400');
-      try {
-        const res = await fetch(`${SUPABASE_URL}/rest/v1/financas_sync?id=eq.1&select=dados`, {
-          headers: {
-            'apikey': SUPABASE_KEY,
-            'Authorization': `Bearer ${SUPABASE_KEY}`,
-            'Accept': 'application/json'
-          },
-          cache: 'no-store'
-        });
-
-        if (!res.ok) {
-          setSyncStatus('Erro ao ler servidor (' + res.status + ')', 'text-rose-400');
-          return;
-        }
-
-        const json = await res.json();
-        const nuvem = json && json[0] && json[0].dados;
-
-        if (nuvem && Object.keys(nuvem).length > 0 && nuvem[STORAGE_KEY]) {
-          if (hasPendingSave) {
-            cloudReady = true;
-            isPulling = false;
-            enviarParaNuvem(false);
-            return;
-          }
-          localStorage.setItem(STORAGE_KEY, nuvem[STORAGE_KEY]);
-          allMonths = loadAllData();
-          if (!allMonths[currentMonth]) {
-            const firstKey = Object.keys(allMonths).sort().pop();
-            if (firstKey) {
-              currentMonth = firstKey;
-              monthPicker.value = currentMonth;
-            }
-          }
-          render();
-          setSyncStatus('Salvo no servidor ✓', 'text-emerald-400');
-        } else {
-          // Servidor ainda vazio: marca como pronto para que a próxima alteração (ou o envio abaixo) grave lá
-          cloudReady = true;
-          await enviarParaNuvem(false);
-          return;
-        }
-        cloudReady = true;
-      } catch (e) {
-        console.log('Erro ao ler servidor:', e);
-        setSyncStatus('Sem conexão com o servidor', 'text-rose-400');
-      } finally {
-        isPulling = false;
-      }
-    }
-
-    async function enviarParaNuvem(usarKeepalive = false) {
-      if (!cloudReady) return;
-      hasPendingSave = false;
-      setSyncStatus('Gravando no servidor...', 'text-amber-400');
-
-      const rawData = localStorage.getItem(STORAGE_KEY);
-      if (!rawData) return;
-
-      const payload = {
-        id: 1,
-        dados: { [STORAGE_KEY]: rawData },
-        atualizado_em: new Date().toISOString()
-      };
-
-      try {
-        // Usa POST com resolution=merge-duplicates (UPSERT): cria a linha id=1 se não existir ou atualiza se já existir
-        const res = await fetch(`${SUPABASE_URL}/rest/v1/financas_sync`, {
-          method: 'POST',
-          headers: SYNC_HEADERS,
-          keepalive: usarKeepalive,
-          body: JSON.stringify(payload)
-        });
-
-        if (res.ok) {
-          setSyncStatus('Salvo no servidor ✓', 'text-emerald-400');
-        } else {
-          const erroTxt = await res.text();
-          console.log('Erro HTTP ao gravar no servidor:', res.status, erroTxt);
-          hasPendingSave = true;
-          setSyncStatus('Erro ao gravar (' + res.status + ')', 'text-rose-400');
-        }
-      } catch (e) {
-        console.log('Erro de rede ao gravar no servidor:', e);
-        hasPendingSave = true;
-        setSyncStatus('Sem conexão (pendente de envio)', 'text-amber-400');
-      }
-    }
-
-    window.__agendarSyncServidor = function () {
-      if (isPulling) return;
-      hasPendingSave = true;
-      if (!cloudReady) return;
-      clearTimeout(syncTimer);
-      syncTimer = setTimeout(() => enviarParaNuvem(false), 300);
-    };
-
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden' && hasPendingSave && cloudReady) {
-        clearTimeout(syncTimer);
-        enviarParaNuvem(true);
-      } else if (document.visibilityState === 'visible') {
-        puxarDaNuvem();
-      }
-    });
-
-    window.addEventListener('pagehide', () => {
-      if (hasPendingSave && cloudReady) {
-        clearTimeout(syncTimer);
-        enviarParaNuvem(true);
-      }
-    });
-
-    window.addEventListener('DOMContentLoaded', puxarDaNuvem);
-  </script>
-
-  <!-- Modal de Revisão da Fatura Importada -->
-  <div id="invoiceModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
-      <div class="p-4 border-b border-slate-800 flex items-center justify-between gap-3">
         <div>
-          <h3 class="text-base font-bold text-white">Revisar Fatura Importada</h3>
-          <p id="invoiceModalSub" class="text-xs text-slate-400">Confira os itens e ajuste as categorias antes de salvar.</p>
-        </div>
-        <button id="closeInvoiceModal" class="text-slate-400 hover:text-white text-lg font-bold px-2 cursor-pointer">✕</button>
-      </div>
-      <div id="invoiceLoading" class="hidden p-8 text-center space-y-2">
-        <p class="text-sm font-medium text-emerald-400">Lendo arquivo...</p>
-        <p id="invoiceLoadingText" class="text-xs text-slate-400">Extraindo texto e classificando gastos automaticamente.</p>
-      </div>
-      <div id="invoiceItemsList" class="p-4 overflow-y-auto space-y-2 flex-1"></div>
-      <div class="p-4 border-t border-slate-800 flex items-center justify-between gap-3 flex-wrap">
-        <span id="invoiceTotalPreview" class="text-sm font-bold text-emerald-400">Total: R$ 0,00</span>
-        <div class="flex gap-2">
-          <button id="cancelInvoiceBtn" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium px-4 py-2 rounded-xl cursor-pointer">Cancelar</button>
-          <button id="confirmInvoiceBtn" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-4 py-2 rounded-xl cursor-pointer">Importar para o Mês</button>
+          <p class="text-xs font-semibold uppercase tracking-wider text-gold-400 mb-3">Histórico Recente</p>
+          <div id="access-history-list" class="space-y-2"></div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Leitor e Classificador de Fatura (PDF e Print) -->
+  <!-- ==================== LOGIN CLIENTE ==================== -->
+  <div id="login-view" class="hidden min-h-screen flex items-center justify-center p-4 bg-obsidian">
+    <div class="w-full max-w-md bg-surface border border-white/10 rounded-2xl p-8 shadow-2xl">
+      <div class="text-center mb-6">
+        <h1 class="font-serif text-2xl text-stone-100">Acesso ao Projeto</h1>
+        <p id="login-project-subtitle" class="text-sm text-stone-400 mt-1"></p>
+      </div>
+      <form onsubmit="handleClientLogin(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-stone-400 mb-1.5">Login</label>
+          <input id="login-user" type="text" required class="w-full bg-obsidian border border-white/10 rounded-xl px-4 py-2.5 text-sm text-stone-100 focus:outline-none focus:border-gold-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-stone-400 mb-1.5">Senha</label>
+          <input id="login-pass" type="password" required class="w-full bg-obsidian border border-white/10 rounded-xl px-4 py-2.5 text-sm text-stone-100 focus:outline-none focus:border-gold-500" />
+        </div>
+        <p id="login-error" class="hidden text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">Acesso negado ou cliente desativado.</p>
+        <button type="submit" class="w-full bg-gold-500 hover:bg-gold-400 text-obsidian font-semibold py-3 rounded-xl transition text-sm">Entrar</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== PORTAL CLIENTE ==================== -->
+  <div id="client-view" class="hidden min-h-screen flex flex-col bg-obsidian">
+    <header class="bg-surface/90 backdrop-blur-md border-b border-white/10 px-4 sm:px-6 h-16 flex items-center justify-between sticky top-0 z-40">
+      <div>
+        <p id="client-project-name" class="text-sm font-semibold text-stone-100 leading-tight"></p>
+        <p id="client-name-label" class="text-xs text-stone-400 leading-tight"></p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="tab-tour-btn" onclick="switchClientTab('tour')" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-gold-500 text-obsidian">Tour 360°</button>
+        <button id="tab-gallery-btn" onclick="switchClientTab('gallery')" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-white/5 text-stone-300 hover:bg-white/10">Renders</button>
+        <button onclick="logoutClient()" title="Sair / Voltar" class="ml-2 p-2 rounded-lg text-stone-400 hover:text-stone-100 hover:bg-white/10"><i data-lucide="log-out" class="w-4 h-4"></i></button>
+      </div>
+    </header>
+
+    <div id="client-tour-tab" class="flex-1 flex flex-col relative">
+      <div id="viewer-container" class="relative w-full h-[calc(100vh-4rem)] bg-black overflow-hidden select-none">
+        <div id="tour-fade" class="absolute inset-0 bg-black opacity-0 z-10"></div>
+        <div id="hotspots-layer" class="absolute inset-0 pointer-events-none z-40"></div>
+
+        <div id="gaze-reticle-single" class="gaze-reticle" aria-hidden="true">
+          <svg class="gaze-ring-svg" viewBox="0 0 36 36">
+            <circle cx="18" cy="18" r="15" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="2.5"></circle>
+            <circle class="gaze-ring-progress" cx="18" cy="18" r="15" fill="none" stroke="#C5A059" stroke-width="2.5" stroke-dasharray="94.25" stroke-dashoffset="94.25" stroke-linecap="round"></circle>
+          </svg>
+          <div class="gaze-dot"></div>
+        </div>
+        <div id="gaze-reticle-vr-left" class="gaze-reticle vr-left" aria-hidden="true">
+          <svg class="gaze-ring-svg" viewBox="0 0 36 36">
+            <circle cx="18" cy="18" r="15" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="2.5"></circle>
+            <circle class="gaze-ring-progress" cx="18" cy="18" r="15" fill="none" stroke="#C5A059" stroke-width="2.5" stroke-dasharray="94.25" stroke-dashoffset="94.25" stroke-linecap="round"></circle>
+          </svg>
+          <div class="gaze-dot"></div>
+        </div>
+        <div id="gaze-reticle-vr-right" class="gaze-reticle vr-right" aria-hidden="true">
+          <svg class="gaze-ring-svg" viewBox="0 0 36 36">
+            <circle cx="18" cy="18" r="15" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="2.5"></circle>
+            <circle class="gaze-ring-progress" cx="18" cy="18" r="15" fill="none" stroke="#C5A059" stroke-width="2.5" stroke-dasharray="94.25" stroke-dashoffset="94.25" stroke-linecap="round"></circle>
+          </svg>
+          <div class="gaze-dot"></div>
+        </div>
+
+        <div class="absolute top-4 left-4 z-30 bg-black/60 backdrop-blur-md border border-white/10 px-4 py-2 rounded-xl">
+          <p class="text-[10px] uppercase tracking-wider text-gold-400 font-medium">Ambiente Atual</p>
+          <p id="current-scene-title" class="text-sm font-semibold text-white">—</p>
+        </div>
+        <div class="absolute bottom-5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 bg-black/70 backdrop-blur-md border border-white/15 px-3 py-2 rounded-2xl">
+          <button onclick="toggleGyro()" id="btn-gyro" class="p-2 rounded-xl text-stone-300 hover:text-gold-400" title="Giroscópio"><i data-lucide="compass" class="w-4 h-4"></i></button>
+          <button onclick="toggleVRMode()" id="btn-vr" class="p-2 rounded-xl text-stone-300 hover:text-gold-400" title="Modo VR"><i data-lucide="glasses" class="w-4 h-4"></i></button>
+          <button onclick="toggleFullscreen()" class="p-2 rounded-xl text-stone-300 hover:text-gold-400" title="Tela Cheia"><i data-lucide="maximize" class="w-4 h-4"></i></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="client-gallery-tab" class="hidden flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8">
+      <div id="client-gallery-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL NOVO PROJETO ==================== -->
+  <div id="new-project-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-surface border border-white/10 rounded-2xl w-full max-w-lg p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-5">
+        <h3 class="font-serif text-xl text-stone-100">Novo Cliente / Projeto</h3>
+        <button onclick="closeNewProjectModal()" class="text-stone-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="createProject(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-stone-400 mb-1">Nome do Cliente</label>
+          <input id="new-client-name" type="text" required class="w-full bg-obsidian border border-white/10 rounded-xl px-4 py-2.5 text-sm text-stone-100 focus:outline-none focus:border-gold-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-stone-400 mb-1">Nome do Projeto</label>
+          <input id="new-project-name" type="text" required class="w-full bg-obsidian border border-white/10 rounded-xl px-4 py-2.5 text-sm text-stone-100 focus:outline-none focus:border-gold-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-stone-400 mb-1">Login do Cliente</label>
+            <input id="new-client-login" type="text" required class="w-full bg-obsidian border border-white/10 rounded-xl px-4 py-2.5 text-sm text-stone-100 focus:outline-none focus:border-gold-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-stone-400 mb-1">Senha</label>
+            <input id="new-client-pass" type="text" required class="w-full bg-obsidian border border-white/10 rounded-xl px-4 py-2.5 text-sm text-stone-100 focus:outline-none focus:border-gold-500" />
+          </div>
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" onclick="closeNewProjectModal()" class="px-4 py-2 rounded-xl text-sm text-stone-400 hover:bg-white/5">Cancelar</button>
+          <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-gold-500 hover:bg-gold-400 text-obsidian">Criar Projeto</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL EDITOR 360 ==================== -->
+  <div id="editor-modal" class="fixed inset-0 z-50 hidden flex-col bg-obsidian">
+    <div class="bg-surface border-b border-white/10 px-4 sm:px-6 h-16 flex items-center justify-between">
+      <h3 id="editor-title" class="font-semibold text-stone-100 text-sm sm:text-base">Editor de Tour 360°</h3>
+      <div class="flex items-center gap-2">
+        <button onclick="copyClientLink(editingProjectId)" class="inline-flex items-center gap-1.5 bg-white/5 hover:bg-white/10 text-stone-200 px-3 py-1.5 rounded-lg text-xs font-medium">
+          <i data-lucide="link" class="w-3.5 h-3.5 text-gold-500"></i> Copiar Link
+        </button>
+        <button onclick="closeEditor()" class="inline-flex items-center gap-1.5 bg-gold-500 hover:bg-gold-400 text-obsidian px-4 py-1.5 rounded-lg text-xs font-semibold">Concluir</button>
+      </div>
+    </div>
+
+    <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0">
+      <aside class="lg:col-span-3 bg-surface border-r border-white/10 p-4 overflow-y-auto space-y-5">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-gold-400 mb-2">Ambientes 360° (2:1)</p>
+          <input id="editor-scene-name" type="text" placeholder="Nome (ex: Cozinha)" class="w-full bg-obsidian border border-white/10 rounded-lg px-3 py-2 text-xs text-stone-100 mb-2" />
+          <label class="w-full flex items-center justify-center gap-2 bg-gold-500/15 hover:bg-gold-500/25 border border-gold-500/30 text-gold-400 py-2 rounded-lg text-xs font-medium cursor-pointer">
+            <i data-lucide="upload" class="w-3.5 h-3.5"></i> Adicionar Imagem 360°
+            <input type="file" accept="image/*" class="hidden" onchange="handleSceneUpload(event)" />
+          </label>
+          <div id="editor-scenes-list" class="mt-3 space-y-2"></div>
+        </div>
+
+        <hr class="border-white/10" />
+
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-gold-400 mb-2">Câmera Inicial</p>
+          <button onclick="saveInitialCameraView()" class="w-full inline-flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-medium bg-white/5 hover:bg-white/10 text-stone-200 border border-white/10 transition">
+            <i data-lucide="camera" class="w-3.5 h-3.5 text-gold-500"></i> Definir Posição Inicial da Câmera
+          </button>
+          <p id="initial-camera-info" class="text-[11px] text-stone-500 mt-1.5 text-center"></p>
+        </div>
+
+        <hr class="border-white/10" />
+
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-gold-400 mb-2">Hotspots na Cena</p>
+          <select id="hotspot-target-select" class="w-full bg-obsidian border border-white/10 rounded-lg px-3 py-2 text-xs text-stone-100 mb-2">
+            <option value="">Destino do hotspot...</option>
+          </select>
+          <button id="toggle-add-hotspot-btn" onclick="toggleAddHotspotMode()" class="w-full py-2 rounded-lg text-xs font-medium bg-white/5 hover:bg-white/10 text-stone-200 border border-white/10">
+            + Posicionar Hotspot na Cena
+          </button>
+          <div id="editor-hotspots-list" class="mt-3 space-y-1.5"></div>
+        </div>
+
+        <hr class="border-white/10" />
+
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-gold-400 mb-2">Galeria de Renders</p>
+          <label class="w-full flex items-center justify-center gap-2 bg-white/5 hover:bg-white/10 border border-white/10 text-stone-200 py-2 rounded-lg text-xs font-medium cursor-pointer">
+            <i data-lucide="image-plus" class="w-3.5 h-3.5"></i> Adicionar Render
+            <input type="file" accept="image/*" multiple class="hidden" onchange="handleRenderUpload(event)" />
+          </label>
+          <div id="editor-renders-list" class="mt-3 grid grid-cols-3 gap-2"></div>
+        </div>
+      </aside>
+
+      <div class="lg:col-span-9 relative bg-black min-h-[400px]">
+        <div id="editor-viewer-container" class="w-full h-full relative overflow-hidden select-none">
+          <div id="editor-hotspots-layer" class="absolute inset-0 pointer-events-none z-40"></div>
+          <div id="hotspot-hint-banner" class="hidden absolute top-4 left-1/2 -translate-x-1/2 z-30 bg-gold-500 text-obsidian text-xs font-semibold px-4 py-1.5 rounded-full">
+            Clique em qualquer ponto da imagem 360° para inserir o hotspot
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="lightbox" onclick="this.classList.add('hidden')" class="hidden fixed inset-0 z-[90] bg-black/95 flex items-center justify-center p-4 cursor-zoom-out">
+    <img id="lightbox-img" src="" class="max-w-full max-h-[90vh] rounded-xl shadow-2xl" />
+  </div>
+
   <script>
-    if (window.pdfjsLib) {
-      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const DB_NAME = 'styllokaza_db_v1';
+    const STORE_NAME = 'projects';
+    const ACCESS_LOG_KEY = 'styllokaza_access_logs_v1';
+
+    // === SINCRONIZAÇÃO NA NUVEM (SUPABASE) ===
+    // Cole sua Project URL e anon key abaixo para sincronizar projetos entre notebook, celular e tablet.
+    const SUPABASE_URL = 'https://kjdqbrdmofojnblfktfb.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_JOu3GkITsmtcqByTJfrgag_uxh1xcXI';
+    const SUPABASE_BUCKET = 'tour-media';
+    const SUPABASE_TABLE = 'styllokaza_projects';
+    let supaClient = null;
+    if (window.supabase && SUPABASE_URL && SUPABASE_ANON_KEY) {
+      supaClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     }
 
-    const CATEGORY_RULES = [
-      { category: 'Transporte', keywords: ['posto', 'combustivel', 'gasolina', 'etanol', 'shell', 'ipiranga', 'br mania', 'uber', '99app', '99pop', 'estacionamento', 'pedagio', 'sem parar', 'veloe', 'mecanica', 'pneu', 'borracharia', 'onibus', 'metro', 'passagem'] },
-      { category: 'Alimentação', keywords: ['restaurante', 'lanchonete', 'padaria', 'mercado', 'supermercado', 'atacadao', 'assaí', 'assai', 'koch', 'bistek', 'angeloni', 'ifood', 'rappi', 'ze delivery', 'pizza', 'hamburguer', 'burger', 'mc donalds', 'mcdonalds', 'subway', 'cafe', 'sorvete', 'acai', 'açai', 'churrascaria', 'hortifruti', 'acougue', 'açougue', 'panificadora', 'marmita', 'bar ', 'pub ', 'distribuidora'] },
-      { category: 'Saúde e Educação', keywords: ['farmacia', 'drogaria', 'droga raia', 'pague menos', 'panvel', 'preco popular', 'hospital', 'clinica', 'dentista', 'laboratorio', 'exame', 'consulta', 'uniasselvi', 'faculdade', 'curso', 'udemy', 'livraria', 'eagle', 'academia', 'muay thai', 'suplemento', 'whey'] },
-      { category: 'Serviços e Cuidados', keywords: ['tim ', 'vivo', 'claro', 'oi ', 'internet', 'youtube', 'google', 'netflix', 'spotify', 'disney', 'prime video', 'amazon prime', 'crunchyroll', 'icloud', 'chatgpt', 'openai', 'barbearia', 'cabelo', 'salao', 'boticario', 'perfume', 'energia', 'celesc', 'agua', 'semasa', 'gas', 'aluguel'] },
-      { category: 'Outros Gastos', keywords: ['pix', 'transferencia', 'ted', 'doc', 'pagamento', 'compra', 'saque', 'tarifa', 'anuidade', 'juros', 'multa'] }
-    ];
-
-    function guessCategory(desc) {
-      const lower = ' ' + desc.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '') + ' ';
-      for (const rule of CATEGORY_RULES) {
-        if (rule.keywords.some(k => lower.includes(k))) {
-          return rule.category;
-        }
-      }
-      return 'Outros Gastos';
-    }
-
-    function parseInvoiceLines(text) {
-      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 3);
-      const results = [];
-      const ignoreWords = ['total', 'saldo', 'vencimento', 'fechamento', 'limite', 'fatura', 'pagamento recebido', 'resumo', 'mínimo', 'minimo'];
-      const valueRegex = /(?:R\$\s*)?(-?\d{1,3}(?:\.\d{3})*,\d{2}|\d+\.\d{2})/g;
-
-      for (const line of lines) {
-        const lower = line.toLowerCase();
-        if (ignoreWords.some(w => lower.includes(w))) continue;
-        const matches = [...line.matchAll(valueRegex)];
-        if (matches.length === 0) continue;
-
-        const lastMatch = matches[matches.length - 1][1];
-        const rawVal = lastMatch.includes(',')
-          ? parseFloat(lastMatch.replace(/\./g, '').replace(',', '.'))
-          : parseFloat(lastMatch);
-
-        if (isNaN(rawVal) || rawVal <= 0 || rawVal > 100000) continue;
-
-        let desc = line
-          .replace(lastMatch, '')
-          .replace(/R\$/gi, '')
-          .replace(/^\d{2}\/\d{2}(?:\/\d{2,4})?\s*/, '')
-          .replace(/^\d{2}\s+(?:jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\s*/i, '')
-          .replace(/\s+-\s*$/, '')
-          .trim();
-
-        if (desc.length < 2) continue;
-
-        results.push({
-          id: uid(),
-          desc: desc.slice(0, 60),
-          value: rawVal,
-          category: guessCategory(desc),
-          selected: true
-        });
-      }
-      return results;
-    }
-
-    let parsedInvoiceItems = [];
-    const invoiceModal = document.getElementById('invoiceModal');
-    const invoiceLoading = document.getElementById('invoiceLoading');
-    const invoiceLoadingText = document.getElementById('invoiceLoadingText');
-    const invoiceItemsList = document.getElementById('invoiceItemsList');
-    const invoiceTotalPreview = document.getElementById('invoiceTotalPreview');
-    const invoiceFileInput = document.getElementById('invoiceFileInput');
-
-    function closeInvModal() {
-      invoiceModal.classList.add('hidden');
-      invoiceFileInput.value = '';
-    }
-
-    document.getElementById('closeInvoiceModal').addEventListener('click', closeInvModal);
-    document.getElementById('cancelInvoiceBtn').addEventListener('click', closeInvModal);
-
-    function renderInvoicePreview() {
-      invoiceItemsList.innerHTML = '';
-      if (parsedInvoiceItems.length === 0) {
-        invoiceItemsList.innerHTML = `<p class="text-sm text-slate-400 text-center py-6">Nenhum lançamento com valor foi encontrado neste arquivo. Tente um print mais nítido ou o PDF original.</p>`;
-        invoiceTotalPreview.textContent = 'Total: R$ 0,00';
-        return;
-      }
-
-      const existingCats = getState().categories.map(c => c.name);
-      const allCatOptions = Array.from(new Set([...existingCats, 'Transporte', 'Alimentação', 'Saúde e Educação', 'Serviços e Cuidados', 'Outros Gastos']));
-
-      let sum = 0;
-      parsedInvoiceItems.forEach(item => {
-        if (item.selected) sum += item.value;
-        const row = document.createElement('div');
-        row.className = 'flex flex-wrap sm:flex-nowrap items-center gap-2 bg-slate-800/60 border border-slate-700/70 rounded-xl p-2.5';
-        const optionsHtml = allCatOptions.map(c => `<option value="${c}" ${c === item.category ? 'selected' : ''}>${c}</option>`).join('');
-        row.innerHTML = `
-          <input type="checkbox" ${item.selected ? 'checked' : ''} class="inv-chk accent-emerald-500 cursor-pointer" />
-          <input type="text" value="${item.desc.replace(/"/g, '&quot;')}" class="inv-desc min-w-0 flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white" />
-          <select class="inv-cat bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-200">${optionsHtml}</select>
-          <span class="text-xs font-bold text-rose-300 w-20 text-right shrink-0">${formatBRL(item.value)}</span>
-        `;
-        row.querySelector('.inv-chk').addEventListener('change', (e) => {
-          item.selected = e.target.checked;
-          renderInvoicePreview();
-        });
-        row.querySelector('.inv-desc').addEventListener('input', (e) => {
-          item.desc = e.target.value;
-        });
-        row.querySelector('.inv-cat').addEventListener('change', (e) => {
-          item.category = e.target.value;
-        });
-        invoiceItemsList.appendChild(row);
+    async function uploadBlobToCloud(path, blob) {
+      if (!supaClient || !blob) return null;
+      const { error } = await supaClient.storage.from(SUPABASE_BUCKET).upload(path, blob, {
+        upsert: true,
+        contentType: blob.type || 'image/jpeg'
       });
-      invoiceTotalPreview.textContent = `Total selecionado: ${formatBRL(sum)}`;
+      if (error) return null;
+      const { data } = supaClient.storage.from(SUPABASE_BUCKET).getPublicUrl(path);
+      return data?.publicUrl || null;
     }
 
-    async function extractTextFromPDF(file) {
-      const buf = await file.arrayBuffer();
-      const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
-      let fullText = '';
-      for (let i = 1; i <= pdf.numPages; i++) {
-        invoiceLoadingText.textContent = `Lendo página ${i} de ${pdf.numPages}...`;
-        const page = await pdf.getPage(i);
-        const content = await page.getTextContent();
-        const linesMap = {};
-        for (const item of content.items) {
-          const y = Math.round(item.transform[5]);
-          if (!linesMap[y]) linesMap[y] = [];
-          linesMap[y].push(item);
-        }
-        const sortedY = Object.keys(linesMap).map(Number).sort((a, b) => b - a);
-        for (const y of sortedY) {
-          const row = linesMap[y].sort((a, b) => a.transform[4] - b.transform[4]).map(it => it.str).join(' ');
-          fullText += row + '\n';
-        }
-      }
-      return fullText;
-    }
-
-    async function extractTextFromImage(file) {
-      invoiceLoadingText.textContent = 'Reconhecendo texto do print (pode levar alguns segundos)...';
-      const { data } = await Tesseract.recognize(file, 'por');
-      return data.text || '';
-    }
-
-    invoiceFileInput.addEventListener('change', async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-
-      invoiceModal.classList.remove('hidden');
-      invoiceLoading.classList.remove('hidden');
-      invoiceItemsList.innerHTML = '';
-      parsedInvoiceItems = [];
-
+    async function syncProjectToCloud(project) {
+      if (!supaClient) return;
       try {
-        let text = '';
-        if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
-          text = await extractTextFromPDF(file);
-        } else {
-          text = await extractTextFromImage(file);
+        const scenesPayload = [];
+        for (const s of (project.scenes || [])) {
+          let imageUrl = s.imageUrl || null;
+          if (!imageUrl && s.blob) {
+            imageUrl = await uploadBlobToCloud(`${project.id}/scenes/${s.id}.jpg`, s.blob);
+            if (imageUrl) s.imageUrl = imageUrl;
+          }
+          scenesPayload.push({
+            id: s.id, name: s.name, imageUrl,
+            hotspots: s.hotspots || [],
+            initialLon: s.initialLon ?? 0,
+            initialLat: s.initialLat ?? 0
+          });
         }
-        parsedInvoiceItems = parseInvoiceLines(text);
+        const rendersPayload = [];
+        for (const r of (project.renders || [])) {
+          let imageUrl = r.imageUrl || null;
+          if (!imageUrl && r.blob) {
+            imageUrl = await uploadBlobToCloud(`${project.id}/renders/${r.id}.jpg`, r.blob);
+            if (imageUrl) r.imageUrl = imageUrl;
+          }
+          rendersPayload.push({ id: r.id, name: r.name, imageUrl });
+        }
+        const payload = {
+          id: project.id,
+          slug: project.slug,
+          client_name: project.clientName,
+          project_name: project.projectName,
+          login: project.login,
+          password: project.password,
+          active: project.active !== false,
+          created_at: project.createdAt || Date.now(),
+          data: { scenes: scenesPayload, renders: rendersPayload }
+        };
+        await supaClient.from(SUPABASE_TABLE).upsert(payload);
       } catch (err) {
-        console.log('Erro ao ler fatura:', err);
-        alert('Não foi possível ler este arquivo. Tente um PDF original ou um print mais nítido.');
-      } finally {
-        invoiceLoading.classList.add('hidden');
-        renderInvoicePreview();
+        console.warn('Falha ao sincronizar com Supabase:', err);
       }
-    });
+    }
 
-    document.getElementById('confirmInvoiceBtn').addEventListener('click', () => {
-      const state = getState();
-      const chosen = parsedInvoiceItems.filter(it => it.selected);
-      if (chosen.length === 0) {
-        closeInvModal();
+    async function deleteProjectFromCloud(id) {
+      if (!supaClient) return;
+      try {
+        await supaClient.from(SUPABASE_TABLE).delete().eq('id', id);
+      } catch (err) {
+        console.warn('Falha ao excluir no Supabase:', err);
+      }
+    }
+
+    async function loadProjectsFromCloud() {
+      if (!supaClient) return null;
+      try {
+        const { data, error } = await supaClient.from(SUPABASE_TABLE).select('*').order('created_at', { ascending: false });
+        if (error || !data) return null;
+        return data.map(row => ({
+          id: row.id,
+          slug: row.slug,
+          clientName: row.client_name,
+          projectName: row.project_name,
+          login: row.login,
+          password: row.password,
+          active: row.active !== false,
+          createdAt: row.created_at || 0,
+          scenes: (row.data?.scenes || []).map(s => ({ ...s, blob: null })),
+          renders: (row.data?.renders || []).map(r => ({ ...r, blob: null }))
+        }));
+      } catch {
+        return null;
+      }
+    }
+    const GAZE_DWELL_MS = 1200;
+    const GAZE_CIRCUMFERENCE = 94.25;
+
+    let projects = [];
+    let editingProjectId = null, editingSceneId = null, addHotspotMode = false;
+    let activeClientProject = null, isAdminPreview = false;
+    let editorViewer = null, clientViewer = null;
+    let lastGyroAlpha = null, lastGyroBeta = null, lastGyroGamma = null, gyroCalibrated = false;
+    let gyroBaseQuat = null, gyroCurrQuat = null, gyroPrevQuat = null;
+    const _deg2rad = Math.PI / 180;
+    const _zee = new THREE.Vector3(0, 0, 1);
+    const _euler = new THREE.Euler();
+    const _q0 = new THREE.Quaternion();
+    const _q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)); // -PI/2 around X
+    function computeDeviceQuaternion(alpha, beta, gamma, orientDeg) {
+      _euler.set(beta * _deg2rad, alpha * _deg2rad, -gamma * _deg2rad, 'YXZ');
+      const q = new THREE.Quaternion().setFromEuler(_euler);
+      q.multiply(_q1);
+      q.multiply(_q0.setFromAxisAngle(_zee, -orientDeg * _deg2rad));
+      return q;
+    }
+
+    function getAccessLogs() {
+      try { return JSON.parse(localStorage.getItem(ACCESS_LOG_KEY) || '[]'); }
+      catch { return []; }
+    }
+
+    function recordProjectAccess(project, origin = 'Cliente') {
+      const logs = getAccessLogs();
+      logs.unshift({
+        id: 'acc_' + Date.now() + Math.random().toString(16).slice(2, 6),
+        projectId: project.id,
+        projectName: project.projectName,
+        clientName: project.clientName,
+        origin,
+        timestamp: Date.now()
+      });
+      localStorage.setItem(ACCESS_LOG_KEY, JSON.stringify(logs.slice(0, 1000)));
+      const statEl = document.getElementById('stat-monthly-views');
+      if (statEl) statEl.textContent = getMonthlyLogs().length;
+    }
+
+    function getMonthlyLogs() {
+      const now = new Date();
+      return getAccessLogs().filter(l => {
+        const d = new Date(l.timestamp);
+        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+      });
+    }
+
+    function openAccessModal() {
+      const logs = getMonthlyLogs();
+      const now = new Date();
+      const monthName = now.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+      document.getElementById('access-month-label').textContent = `Referência: ${monthName} • ${logs.length} visualizações no mês`;
+
+      const byProject = {};
+      logs.forEach(l => {
+        if (!byProject[l.projectId]) {
+          byProject[l.projectId] = { projectName: l.projectName, clientName: l.clientName, count: 0, lastAt: l.timestamp };
+        }
+        byProject[l.projectId].count++;
+        if (l.timestamp > byProject[l.projectId].lastAt) byProject[l.projectId].lastAt = l.timestamp;
+      });
+      const summary = Object.values(byProject).sort((a, b) => b.count - a.count);
+
+      document.getElementById('access-summary-list').innerHTML = summary.length
+        ? summary.map(item => `
+            <div class="flex items-center justify-between bg-obsidian border border-white/5 rounded-xl px-4 py-3 text-sm">
+              <div>
+                <p class="text-stone-100 font-medium">${item.projectName}</p>
+                <p class="text-xs text-stone-400">Cliente: ${item.clientName}</p>
+              </div>
+              <div class="text-right">
+                <p class="text-gold-400 font-semibold">${item.count} ${item.count === 1 ? 'visualização' : 'visualizações'}</p>
+                <p class="text-[11px] text-stone-500">Último: ${new Date(item.lastAt).toLocaleString('pt-BR')}</p>
+              </div>
+            </div>
+          `).join('')
+        : `<p class="text-sm text-stone-400">Nenhum acesso registrado neste mês.</p>`;
+
+      document.getElementById('access-history-list').innerHTML = logs.length
+        ? logs.slice(0, 50).map(l => `
+            <div class="flex items-center justify-between bg-obsidian/70 border border-white/5 rounded-lg px-3 py-2 text-xs">
+              <div>
+                <span class="text-stone-200 font-medium">${l.clientName}</span>
+                <span class="text-stone-500 mx-1">•</span>
+                <span class="text-stone-400">${l.projectName}</span>
+              </div>
+              <div class="flex items-center gap-2 text-stone-500">
+                <span class="px-1.5 py-0.5 rounded bg-white/5 text-[10px]">${l.origin || 'Cliente'}</span>
+                <span>${new Date(l.timestamp).toLocaleString('pt-BR')}</span>
+              </div>
+            </div>
+          `).join('')
+        : `<p class="text-sm text-stone-400">Sem histórico recente.</p>`;
+
+      document.getElementById('access-modal').classList.remove('hidden');
+      document.getElementById('access-modal').classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function closeAccessModal() {
+      document.getElementById('access-modal').classList.add('hidden');
+      document.getElementById('access-modal').classList.remove('flex');
+    }
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function loadProjectsFromDB() {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const req = tx.objectStore(STORE_NAME).getAll();
+        req.onsuccess = () => resolve((req.result || []).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function putProjectToDB(project) {
+      const db = await openDB();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put(project);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      await syncProjectToCloud(project);
+    }
+
+    async function deleteProjectFromDB(id) {
+      const db = await openDB();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      await deleteProjectFromCloud(id);
+    }
+
+    function compressImageFile(file, maxWidth = 4096, quality = 0.92) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          const scale = Math.min(1, maxWidth / img.width);
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob((blob) => {
+            if (!blob) return reject(new Error('Falha ao comprimir imagem'));
+            resolve(blob);
+          }, 'image/jpeg', quality);
+        };
+        img.onerror = reject;
+        img.src = url;
+      });
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      t.classList.remove('hidden'); t.classList.add('flex');
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => { t.classList.add('hidden'); t.classList.remove('flex'); }, 3000);
+    }
+
+    function slugify(str) {
+      return str.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    }
+
+    function renderProjects() {
+      const q = (document.getElementById('search-input')?.value || '').toLowerCase();
+      const filtered = projects.filter(p => p.clientName.toLowerCase().includes(q) || p.projectName.toLowerCase().includes(q));
+
+      document.getElementById('stat-projects').textContent = projects.length;
+      document.getElementById('stat-clients').textContent = projects.filter(p => p.active !== false).length;
+      document.getElementById('stat-monthly-views').textContent = getMonthlyLogs().length;
+
+      const header = document.getElementById('projects-header');
+      const grid = document.getElementById('projects-grid');
+      const empty = document.getElementById('empty-state');
+
+      if (!projects.length) {
+        header.classList.add('hidden'); header.classList.remove('flex');
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
         return;
       }
 
-      chosen.forEach(item => {
-        let cat = state.categories.find(c => c.name.toLowerCase() === item.category.toLowerCase());
-        if (!cat) {
-          cat = { id: uid(), name: item.category, items: [] };
-          state.categories.push(cat);
-        }
-        cat.items.push({ id: uid(), name: item.desc.trim() || 'Despesa', value: item.value });
-      });
+      header.classList.remove('hidden'); header.classList.add('flex');
+      empty.classList.add('hidden');
 
-      persistAndRender();
-      closeInvModal();
-    });
+      grid.innerHTML = filtered.map(p => {
+        const isActive = p.active !== false;
+        return `
+          <div class="bg-surface border ${isActive ? 'border-white/10' : 'border-red-500/25 opacity-75'} rounded-2xl p-5 flex flex-col justify-between">
+            <div>
+              <div class="flex items-start justify-between gap-2 mb-3">
+                <div>
+                  <h3 class="font-semibold text-stone-100 text-base">${p.projectName}</h3>
+                  <p class="text-xs text-stone-400 mt-0.5">${p.clientName}</p>
+                </div>
+                <span class="text-[11px] px-2 py-0.5 rounded-full ${isActive ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/15 text-red-300'}">${isActive ? 'Ativo' : 'Desativado'}</span>
+              </div>
+              <div class="text-xs text-stone-400 bg-obsidian rounded-xl p-3 border border-white/5 space-y-1 mb-4">
+                <div class="flex justify-between"><span>Login:</span><span class="text-stone-200 font-medium">${p.login}</span></div>
+                <div class="flex justify-between"><span>Senha:</span><span class="text-stone-200 font-medium">${p.password}</span></div>
+              </div>
+            </div>
+            <div class="space-y-2">
+              <button onclick="openEditor('${p.id}')" class="w-full inline-flex items-center justify-center gap-2 bg-gold-500 hover:bg-gold-400 text-obsidian font-semibold py-2 rounded-xl text-xs transition">
+                <i data-lucide="sliders" class="w-3.5 h-3.5"></i> Editar Tour / Hotspots
+              </button>
+              <button onclick="previewClientView('${p.id}')" class="w-full inline-flex items-center justify-center gap-2 bg-white/5 hover:bg-white/10 text-stone-100 border border-white/10 font-medium py-2 rounded-xl text-xs transition">
+                <i data-lucide="eye" class="w-3.5 h-3.5 text-gold-500"></i> Ver como Cliente
+              </button>
+              <div class="grid grid-cols-3 gap-2">
+                <button onclick="copyClientLink('${p.id}')" class="inline-flex items-center justify-center gap-1 bg-white/5 hover:bg-white/10 text-stone-200 py-2 rounded-xl text-xs">
+                  <i data-lucide="copy" class="w-3.5 h-3.5 text-gold-500"></i> Link
+                </button>
+                <button onclick="toggleClientActive('${p.id}')" class="inline-flex items-center justify-center gap-1 bg-white/5 hover:bg-white/10 text-stone-200 py-2 rounded-xl text-xs">
+                  <i data-lucide="${isActive ? 'user-x' : 'user-check'}" class="w-3.5 h-3.5 text-gold-500"></i> ${isActive ? 'Desativar' : 'Ativar'}
+                </button>
+                <button onclick="deleteProject('${p.id}')" class="inline-flex items-center justify-center gap-1 bg-white/5 hover:bg-red-500/20 text-stone-300 hover:text-red-300 py-2 rounded-xl text-xs">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Excluir
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    function previewClientView(id) {
+      const p = projects.find(x => x.id === id);
+      if (!p) return;
+      isAdminPreview = true;
+      recordProjectAccess(p, 'Pré-visualização');
+      openClientPortal(p);
+    }
+
+    async function toggleClientActive(id) {
+      const p = projects.find(x => x.id === id);
+      if (!p) return;
+      p.active = p.active === false ? true : false;
+      await putProjectToDB(p);
+      renderProjects();
+      showToast(p.active ? 'Cliente reativado.' : 'Cliente desativado.');
+    }
+
+    function openNewProjectModal() { document.getElementById('new-project-modal').classList.remove('hidden'); document.getElementById('new-project-modal').classList.add('flex'); }
+    function closeNewProjectModal() { document.getElementById('new-project-modal').classList.add('hidden'); document.getElementById('new-project-modal').classList.remove('flex'); }
+
+    async function createProject(e) {
+      e.preventDefault();
+      const clientName = document.getElementById('new-client-name').value.trim();
+      const projectName = document.getElementById('new-project-name').value.trim();
+      const login = document.getElementById('new-client-login').value.trim();
+      const password = document.getElementById('new-client-pass').value.trim();
+      const project = {
+        id: 'p_' + Date.now(),
+        createdAt: Date.now(),
+        slug: slugify(clientName + '-' + projectName) + '-' + String(Date.now()).slice(-4),
+        clientName, projectName, login, password,
+        active: true, scenes: [], renders: []
+      };
+      await putProjectToDB(project);
+      projects.unshift(project);
+      renderProjects();
+      closeNewProjectModal();
+      e.target.reset();
+      showToast('Projeto cadastrado.');
+    }
+
+    async function deleteProject(id) {
+      if (!confirm('Excluir este projeto e os arquivos associados?')) return;
+      await deleteProjectFromDB(id);
+      projects = projects.filter(p => p.id !== id);
+      renderProjects();
+      showToast('Projeto excluído.');
+    }
+
+    function copyClientLink(id) {
+      const p = projects.find(x => x.id === id);
+      if (!p) return;
+      const url = `${window.location.origin}${window.location.pathname}?tour=${p.slug}`;
+      navigator.clipboard?.writeText(url).catch(() => {});
+      showToast('Link copiado.');
+    }
+
+    // ==================== THREE.JS VIEWER ====================
+    function createPanoramaViewer(containerEl, hotspotsLayerEl, onCanvasClick, enableGaze = false) {
+      const state = {
+        scene: new THREE.Scene(),
+        camera: new THREE.PerspectiveCamera(62, containerEl.clientWidth / (containerEl.clientHeight || 1), 0.1, 1200),
+        renderer: new THREE.WebGLRenderer({ antialias: true }),
+        mesh: null, isDragging: false, startX: 0, startY: 0,
+        lon: 0, lat: 0, targetLon: 0, targetLat: 0,
+        hotspots: [], vrMode: false, gyroEnabled: false, rafId: null,
+        currentObjectUrl: null,
+        hotspotJustClicked: false,
+        gazeTargetId: null, gazeStartTime: 0, gazeTriggered: false
+      };
+      state.camera.position.set(0, 0, 0);
+      state.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      state.renderer.setSize(containerEl.clientWidth, containerEl.clientHeight);
+      if ('SRGBColorSpace' in THREE) state.renderer.outputColorSpace = THREE.SRGBColorSpace;
+      else state.renderer.outputEncoding = THREE.sRGBEncoding;
+      containerEl.prepend(state.renderer.domElement);
+
+      const geometry = new THREE.SphereGeometry(500, 192, 144);
+      geometry.scale(-1, 1, 1);
+
+      const hotspotElements = new Map();
+
+      const clearHotspotElements = () => {
+        hotspotElements.forEach(el => el.remove());
+        hotspotElements.clear();
+        hotspotsLayerEl.innerHTML = '';
+      };
+
+      const setCameraView = (lon, lat) => {
+        state.lon = lon; state.targetLon = lon;
+        state.lat = lat; state.targetLat = lat;
+      };
+
+      const loadBlob = (blobOrUrl, initialLon = 0, initialLat = 0) => {
+        if (state.currentObjectUrl) { URL.revokeObjectURL(state.currentObjectUrl); state.currentObjectUrl = null; }
+        let url = '';
+        if (typeof blobOrUrl === 'string') {
+          url = blobOrUrl;
+        } else if (blobOrUrl) {
+          url = URL.createObjectURL(blobOrUrl);
+          state.currentObjectUrl = url;
+        }
+        if (!url) return;
+        state.gazeTargetId = null; state.gazeStartTime = 0; state.gazeTriggered = false;
+        setCameraView(initialLon, initialLat);
+
+        const applyTextureToSphere = (texture) => {
+          texture.wrapS = THREE.RepeatWrapping;
+          texture.wrapT = THREE.ClampToEdgeWrapping;
+          const img = texture.image;
+          const isPOT = img && ((img.width & (img.width - 1)) === 0) && ((img.height & (img.height - 1)) === 0);
+          texture.generateMipmaps = Boolean(isPOT);
+          texture.minFilter = isPOT ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+          texture.magFilter = THREE.LinearFilter;
+          texture.anisotropy = isPOT ? Math.min(4, state.renderer.capabilities.getMaxAnisotropy()) : 1;
+          if ('SRGBColorSpace' in THREE) texture.colorSpace = THREE.SRGBColorSpace;
+          else texture.encoding = THREE.sRGBEncoding;
+          texture.flipY = true;
+          texture.needsUpdate = true;
+
+          const material = new THREE.ShaderMaterial({
+            uniforms: {
+              uMap: { value: texture },
+              uFlipY: { value: texture.flipY ? 1.0 : 0.0 }
+            },
+            vertexShader: `
+              varying vec3 vDir;
+              void main() {
+                vDir = normalize(position);
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+              }
+            `,
+            fragmentShader: `
+              uniform sampler2D uMap;
+              uniform float uFlipY;
+              varying vec3 vDir;
+              const float PI = 3.141592653589793;
+              void main() {
+                vec3 d = normalize(vDir);
+                float lon = atan(d.z, d.x);
+                float lat = asin(clamp(d.y, -0.999999, 0.999999));
+                float u = lon / (2.0 * PI) + 0.5;
+                float v = lat / PI + 0.5;
+                if (uFlipY < 0.5) v = 1.0 - v;
+                vec2 uv = vec2(fract(u), clamp(v, 0.001, 0.999));
+                // Suavização de borda nos polos (zênite/nadir) para evitar pinçamento/curvatura da malha
+                float poleFade = smoothstep(0.992, 1.0, abs(d.y));
+                vec2 poleUv = vec2(0.5, d.y > 0.0 ? 0.999 : 0.001);
+                vec4 cMain = texture2D(uMap, uv);
+                vec4 cPole = texture2D(uMap, poleUv);
+                gl_FragColor = mix(cMain, cPole, poleFade * 0.35);
+              }
+            `,
+            side: THREE.DoubleSide,
+            depthWrite: false
+          });
+
+          if (state.mesh) {
+            state.mesh.material?.uniforms?.uMap?.value?.dispose();
+            state.mesh.material?.dispose();
+            state.scene.remove(state.mesh);
+          }
+          const skyGeo = new THREE.SphereGeometry(500, 192, 144);
+          skyGeo.scale(-1, 1, 1);
+          state.mesh = new THREE.Mesh(skyGeo, material);
+          state.scene.add(state.mesh);
+          if (containerEl.clientWidth && containerEl.clientHeight) {
+            state.renderer.setSize(containerEl.clientWidth, containerEl.clientHeight);
+          }
+        };
+
+        const tryLoadImage = (srcUrl, useCors, allowFallback) => {
+          const imgEl = new Image();
+          if (useCors && /^https?:\/\//i.test(srcUrl)) imgEl.crossOrigin = 'anonymous';
+          imgEl.onload = () => {
+            const texture = new THREE.Texture(imgEl);
+            applyTextureToSphere(texture);
+          };
+          imgEl.onerror = () => {
+            if (useCors) {
+              tryLoadImage(srcUrl, false, allowFallback);
+              return;
+            }
+            if (!allowFallback) return;
+            fetch(srcUrl, { mode: 'cors' }).then(r => {
+              if (!r.ok) throw new Error('HTTP ' + r.status);
+              return r.blob();
+            }).then(b => {
+              const bUrl = URL.createObjectURL(b);
+              const img2 = new Image();
+              img2.onload = () => {
+                const texture = new THREE.Texture(img2);
+                applyTextureToSphere(texture);
+                setTimeout(() => URL.revokeObjectURL(bUrl), 4000);
+              };
+              img2.src = bUrl;
+            }).catch(() => {
+              showToast('Não foi possível carregar a imagem 360° desta cena.');
+            });
+          };
+          imgEl.src = srcUrl;
+        };
+        tryLoadImage(url, true, true);
+      };
+
+      const getOrCreateHotspotEl = (key, hs, showLabel) => {
+        if (hotspotElements.has(key)) return hotspotElements.get(key);
+        const pin = document.createElement('button');
+        pin.type = 'button';
+        pin.className = 'hotspot-pin pointer-events-auto focus:outline-none';
+        pin.style.display = 'none';
+        pin.innerHTML = `
+          <div class="w-9 h-9 rounded-full bg-gold-500/80 border-2 border-white/80 shadow-xl flex items-center justify-center text-obsidian pointer-events-none">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+          </div>
+          ${showLabel ? `<span class="hotspot-label bg-black/70 text-white text-xs font-medium px-2.5 py-1 rounded-lg border border-gold-500/40">${hs.label || 'Ir'}</span>` : ''}
+        `;
+
+        const trigger = (e) => {
+          e.preventDefault(); e.stopPropagation();
+          state.isDragging = false; state.hotspotJustClicked = true;
+          setTimeout(() => { state.hotspotJustClicked = false; }, 220);
+          if (typeof hs.onClick === 'function') hs.onClick();
+        };
+
+        pin.addEventListener('pointerdown', (e) => { e.stopPropagation(); state.isDragging = false; });
+        pin.addEventListener('mousedown', (e) => { e.stopPropagation(); state.isDragging = false; });
+        pin.addEventListener('touchstart', (e) => { e.stopPropagation(); state.isDragging = false; }, { passive: true });
+        pin.addEventListener('click', trigger);
+
+        hotspotsLayerEl.appendChild(pin);
+        hotspotElements.set(key, pin);
+        return pin;
+      };
+
+      const setHotspots = (list) => { state.hotspots = list || []; clearHotspotElements(); };
+
+      const renderHotspots = () => {
+        const w = containerEl.clientWidth, h = containerEl.clientHeight;
+        let hoveredGazeHs = null;
+        const activeKeys = new Set();
+
+        if (state.vrMode) {
+          const eyeW = w / 2;
+          const eyeCamera = state.camera.clone();
+          eyeCamera.aspect = eyeW / h; eyeCamera.updateProjectionMatrix();
+          const leftCenterX = eyeW / 2, rightCenterX = eyeW + eyeW / 2, centerY = h / 2;
+
+          state.hotspots.forEach((hs) => {
+            const vec = new THREE.Vector3(hs.x, hs.y, hs.z).project(eyeCamera);
+            if (vec.z > 1) return;
+            const localX = (vec.x * 0.5 + 0.5) * eyeW;
+            const y = (-vec.y * 0.5 + 0.5) * h;
+            if (y < -40 || y > h + 40 || localX < -40 || localX > eyeW + 40) return;
+
+            if (enableGaze && state.gyroEnabled && Math.hypot(localX - leftCenterX, y - centerY) < 38) hoveredGazeHs = hs;
+            const kL = `${hs.id}_L`; activeKeys.add(kL);
+            const elL = getOrCreateHotspotEl(kL, hs, false);
+            elL.style.display = 'block'; elL.style.left = `${localX}px`; elL.style.top = `${y}px`;
+
+            const rx = eyeW + localX;
+            if (enableGaze && state.gyroEnabled && Math.hypot(rx - rightCenterX, y - centerY) < 38) hoveredGazeHs = hs;
+            const kR = `${hs.id}_R`; activeKeys.add(kR);
+            const elR = getOrCreateHotspotEl(kR, hs, false);
+            elR.style.display = 'block'; elR.style.left = `${rx}px`; elR.style.top = `${y}px`;
+          });
+        } else {
+          const centerX = w / 2, centerY = h / 2;
+          state.hotspots.forEach((hs) => {
+            const vec = new THREE.Vector3(hs.x, hs.y, hs.z).project(state.camera);
+            if (vec.z > 1) return;
+            const x = (vec.x * 0.5 + 0.5) * w, y = (-vec.y * 0.5 + 0.5) * h;
+            if (x < -40 || x > w + 40 || y < -40 || y > h + 40) return;
+
+            if (enableGaze && state.gyroEnabled && Math.hypot(x - centerX, y - centerY) < 38) hoveredGazeHs = hs;
+            const k = `${hs.id}_S`; activeKeys.add(k);
+            const el = getOrCreateHotspotEl(k, hs, true);
+            el.style.display = 'block'; el.style.left = `${x}px`; el.style.top = `${y}px`;
+          });
+        }
+
+        hotspotElements.forEach((el, key) => { if (!activeKeys.has(key)) el.style.display = 'none'; });
+
+        if (enableGaze) {
+          const single = document.getElementById('gaze-reticle-single');
+          const vrLeft = document.getElementById('gaze-reticle-vr-left');
+          const vrRight = document.getElementById('gaze-reticle-vr-right');
+          const targets = state.vrMode ? [vrLeft, vrRight] : [single];
+          const hiddenTargets = state.vrMode ? [single] : [vrLeft, vrRight];
+
+          hiddenTargets.forEach(el => {
+            if (!el) return;
+            el.classList.remove('active', 'gazing');
+            const p = el.querySelector('.gaze-ring-progress');
+            if (p) p.style.strokeDashoffset = GAZE_CIRCUMFERENCE;
+          });
+
+          if (!state.gyroEnabled) {
+            targets.forEach(el => {
+              if (!el) return;
+              el.classList.remove('active', 'gazing');
+              const p = el.querySelector('.gaze-ring-progress');
+              if (p) p.style.strokeDashoffset = GAZE_CIRCUMFERENCE;
+            });
+            state.gazeTargetId = null; state.gazeTriggered = false;
+          } else {
+            let ratio = 0;
+            if (hoveredGazeHs && !state.gazeTriggered) {
+              if (state.gazeTargetId !== hoveredGazeHs.id) {
+                state.gazeTargetId = hoveredGazeHs.id; state.gazeStartTime = performance.now();
+              }
+              ratio = Math.min(1, (performance.now() - state.gazeStartTime) / GAZE_DWELL_MS);
+              if (ratio >= 1) { state.gazeTriggered = true; ratio = 0; hoveredGazeHs.onClick?.(); }
+            } else {
+              state.gazeTargetId = null; state.gazeTriggered = false;
+            }
+            targets.forEach(el => {
+              if (!el) return;
+              el.classList.add('active');
+              el.classList.toggle('gazing', Boolean(hoveredGazeHs && !state.gazeTriggered));
+              const p = el.querySelector('.gaze-ring-progress');
+              if (p) p.style.strokeDashoffset = GAZE_CIRCUMFERENCE * (1 - ratio);
+            });
+          }
+        }
+      };
+
+      const animate = () => {
+        state.rafId = requestAnimationFrame(animate);
+        const smoothFactor = state.gyroEnabled ? 0.065 : 0.12;
+        state.lon += (state.targetLon - state.lon) * smoothFactor;
+        state.lat += (state.targetLat - state.lat) * smoothFactor;
+        state.targetLat = Math.max(-85, Math.min(85, state.targetLat));
+        state.lat = Math.max(-85, Math.min(85, state.lat));
+        const phi = THREE.MathUtils.degToRad(90 - state.lat), theta = THREE.MathUtils.degToRad(state.lon);
+        state.camera.up.set(0, 1, 0);
+        state.camera.lookAt(500 * Math.sin(phi) * Math.cos(theta), 500 * Math.cos(phi), 500 * Math.sin(phi) * Math.sin(theta));
+        const w = containerEl.clientWidth, h = containerEl.clientHeight;
+        if (state.vrMode) {
+          state.renderer.setScissorTest(true);
+          state.camera.aspect = (w / 2) / h; state.camera.updateProjectionMatrix();
+          state.renderer.setViewport(0, 0, w / 2, h); state.renderer.setScissor(0, 0, w / 2, h); state.renderer.render(state.scene, state.camera);
+          state.renderer.setViewport(w / 2, 0, w / 2, h); state.renderer.setScissor(w / 2, 0, w / 2, h); state.renderer.render(state.scene, state.camera);
+          state.renderer.setScissorTest(false);
+        } else {
+          state.camera.aspect = w / h; state.camera.updateProjectionMatrix();
+          state.renderer.setViewport(0, 0, w, h); state.renderer.render(state.scene, state.camera);
+        }
+        renderHotspots();
+      };
+      animate();
+
+      let moved = false;
+      const dom = state.renderer.domElement;
+      const onDown = (x, y) => { state.isDragging = true; moved = false; state.startX = x; state.startY = y; };
+      const onMove = (x, y) => {
+        if (!state.isDragging) return;
+        const dx = x - state.startX, dy = y - state.startY;
+        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
+        state.targetLon -= dx * 0.16; state.targetLat += dy * 0.16;
+        state.startX = x; state.startY = y;
+      };
+      const onUp = (e) => {
+        state.isDragging = false;
+        if (state.hotspotJustClicked) return;
+        if (!moved && onCanvasClick && state.mesh) {
+          const rect = dom.getBoundingClientRect();
+          const cx = e.clientX ?? (e.changedTouches?.[0]?.clientX || 0);
+          const cy = e.clientY ?? (e.changedTouches?.[0]?.clientY || 0);
+          const mouse = new THREE.Vector2(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
+          const ray = new THREE.Raycaster(); ray.setFromCamera(mouse, state.camera);
+          const hits = ray.intersectObject(state.mesh);
+          if (hits.length) onCanvasClick(hits[0].point);
+        }
+      };
+
+      dom.addEventListener('mousedown', (e) => onDown(e.clientX, e.clientY));
+      window.addEventListener('mousemove', (e) => onMove(e.clientX, e.clientY));
+      window.addEventListener('mouseup', onUp);
+      dom.addEventListener('touchstart', (e) => onDown(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+      dom.addEventListener('touchmove', (e) => onMove(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+      dom.addEventListener('touchend', onUp);
+      dom.addEventListener('wheel', (e) => { state.camera.fov = Math.max(40, Math.min(78, state.camera.fov + e.deltaY * 0.04)); state.camera.updateProjectionMatrix(); }, { passive: true });
+
+      const onResize = () => { if (containerEl.clientWidth && containerEl.clientHeight) state.renderer.setSize(containerEl.clientWidth, containerEl.clientHeight); };
+      window.addEventListener('resize', onResize);
+
+      return {
+        state, loadBlob, setCameraView, setHotspots, resize: onResize,
+        dispose: () => {
+          cancelAnimationFrame(state.rafId);
+          window.removeEventListener('resize', onResize);
+          window.removeEventListener('mousemove', onMove);
+          window.removeEventListener('mouseup', onUp);
+          clearHotspotElements();
+          if (state.currentObjectUrl) URL.revokeObjectURL(state.currentObjectUrl);
+          state.renderer.dispose(); dom.remove();
+        }
+      };
+    }
+
+    // ==================== EDITOR ====================
+    function openEditor(id) {
+      editingProjectId = id;
+      const p = projects.find(x => x.id === id);
+      if (!p) return;
+      document.getElementById('editor-title').textContent = `Editor — ${p.projectName} (${p.clientName})`;
+      document.getElementById('editor-modal').classList.remove('hidden'); document.getElementById('editor-modal').classList.add('flex');
+      if (editorViewer) editorViewer.dispose();
+      editorViewer = createPanoramaViewer(document.getElementById('editor-viewer-container'), document.getElementById('editor-hotspots-layer'), (point) => {
+        if (!addHotspotMode || !editingSceneId) return;
+        const targetId = document.getElementById('hotspot-target-select').value;
+        if (!targetId) return showToast('Selecione o destino.');
+        const scene = p.scenes.find(s => s.id === editingSceneId);
+        const target = p.scenes.find(s => s.id === targetId);
+        scene.hotspots = scene.hotspots || [];
+        scene.hotspots.push({ id: 'h_' + Date.now(), targetSceneId: targetId, label: target?.name || 'Ir', x: point.x * 0.92, y: point.y * 0.92, z: point.z * 0.92 });
+        addHotspotMode = false;
+        document.getElementById('hotspot-hint-banner').classList.add('hidden');
+        document.getElementById('toggle-add-hotspot-btn').textContent = '+ Posicionar Hotspot na Cena';
+        putProjectToDB(p).then(() => { refreshEditor(); showToast('Hotspot salvo.'); });
+      }, false);
+      editingSceneId = p.scenes?.[0]?.id || null;
+      refreshEditor();
+      lucide.createIcons();
+    }
+
+    function closeEditor() {
+      document.getElementById('editor-modal').classList.add('hidden'); document.getElementById('editor-modal').classList.remove('flex');
+      editorViewer?.dispose(); editorViewer = null;
+      editingProjectId = null; editingSceneId = null; addHotspotMode = false;
+    }
+
+    async function saveInitialCameraView() {
+      if (!editingSceneId || !editorViewer) return showToast('Selecione um ambiente primeiro.');
+      const p = projects.find(x => x.id === editingProjectId);
+      const s = p?.scenes.find(sc => sc.id === editingSceneId);
+      if (!s) return;
+      s.initialLon = Number(editorViewer.state.lon.toFixed(2));
+      s.initialLat = Number(editorViewer.state.lat.toFixed(2));
+      await putProjectToDB(p);
+      document.getElementById('initial-camera-info').textContent = `Salvo: ${s.initialLon}° / ${s.initialLat}°`;
+      showToast('Posição inicial da câmera salva.');
+    }
+
+    function toggleAddHotspotMode() {
+      if (!editingSceneId) return showToast('Adicione um ambiente 360° primeiro.');
+      addHotspotMode = !addHotspotMode;
+      document.getElementById('hotspot-hint-banner').classList.toggle('hidden', !addHotspotMode);
+      document.getElementById('toggle-add-hotspot-btn').textContent = addHotspotMode ? 'Cancelar posicionamento' : '+ Posicionar Hotspot na Cena';
+    }
+
+    async function handleSceneUpload(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const p = projects.find(x => x.id === editingProjectId);
+      const name = document.getElementById('editor-scene-name').value.trim() || file.name.replace(/\.[^.]+$/, '');
+      const blob = await compressImageFile(file, 4096, 0.85);
+      const scene = { id: 's_' + Date.now(), name, blob, hotspots: [], initialLon: 0, initialLat: 0 };
+      p.scenes.push(scene);
+      editingSceneId = scene.id;
+      document.getElementById('editor-scene-name').value = '';
+      await putProjectToDB(p);
+      refreshEditor();
+      showToast('Imagem 360° salva.');
+      e.target.value = '';
+    }
+
+    async function handleRenderUpload(e) {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      const p = projects.find(x => x.id === editingProjectId);
+      for (const file of files) {
+        const blob = await compressImageFile(file, 2048, 0.85);
+        p.renders.push({ id: 'r_' + Date.now() + Math.random(), name: file.name, blob });
+      }
+      await putProjectToDB(p);
+      refreshEditor();
+      showToast('Render(s) salvo(s).');
+      e.target.value = '';
+    }
+
+    function refreshEditor() {
+      const p = projects.find(x => x.id === editingProjectId);
+      if (!p) return;
+      document.getElementById('editor-scenes-list').innerHTML = p.scenes.map(s => `
+        <div onclick="editingSceneId='${s.id}'; refreshEditor();" class="flex items-center justify-between px-3 py-2 rounded-lg text-xs cursor-pointer border ${s.id === editingSceneId ? 'bg-gold-500/15 border-gold-500 text-stone-100' : 'bg-obsidian border-white/5 text-stone-400'}">
+          <span class="truncate">${s.name}</span>
+          <button onclick="event.stopPropagation(); deleteScene('${s.id}');" class="text-stone-500 hover:text-red-400"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+        </div>
+      `).join('');
+
+      document.getElementById('hotspot-target-select').innerHTML = '<option value="">Destino do hotspot...</option>' +
+        p.scenes.filter(s => s.id !== editingSceneId).map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+
+      const active = p.scenes.find(s => s.id === editingSceneId);
+      const camInfo = document.getElementById('initial-camera-info');
+      if (active?.blob || active?.imageUrl) {
+        const lon = active.initialLon ?? 0;
+        const lat = active.initialLat ?? 0;
+        camInfo.textContent = (active.initialLon !== undefined) ? `Salvo: ${lon}° / ${lat}°` : 'Padrão: 0° / 0°';
+        editorViewer.loadBlob(active.blob || active.imageUrl, lon, lat);
+        editorViewer.setHotspots((active.hotspots || []).map(h => ({
+          ...h,
+          onClick: () => { if (!h.targetSceneId) return; editingSceneId = h.targetSceneId; refreshEditor(); }
+        })));
+      } else {
+        camInfo.textContent = '';
+        editorViewer.setHotspots([]);
+      }
+
+      document.getElementById('editor-hotspots-list').innerHTML = (active?.hotspots || []).map(h => `
+        <div class="flex items-center justify-between gap-2 bg-obsidian border border-white/5 px-3 py-1.5 rounded-lg text-xs text-stone-300">
+          <span class="truncate">→ ${h.label}</span>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="renameHotspot('${h.id}')" title="Renomear hotspot" class="text-stone-500 hover:text-gold-400"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+            <button onclick="deleteHotspot('${h.id}')" title="Excluir hotspot" class="text-stone-500 hover:text-red-400"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+          </div>
+        </div>
+      `).join('');
+
+      document.getElementById('editor-renders-list').innerHTML = (p.renders || []).map(r => {
+        const url = r.blob ? URL.createObjectURL(r.blob) : (r.imageUrl || '');
+        return `
+          <div class="relative group rounded-lg overflow-hidden border border-white/10 aspect-square">
+            <img src="${url}" class="w-full h-full object-cover" />
+            <button onclick="deleteRender('${r.id}')" class="absolute top-1 right-1 bg-black/70 text-white p-1 rounded opacity-0 group-hover:opacity-100"><i data-lucide="x" class="w-3 h-3"></i></button>
+          </div>
+        `;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    async function renameHotspot(hid) {
+      const p = projects.find(x => x.id === editingProjectId);
+      const s = p?.scenes.find(x => x.id === editingSceneId);
+      const hs = s?.hotspots?.find(h => h.id === hid);
+      if (!hs) return;
+      const newName = prompt('Novo nome do hotspot:', hs.label || '');
+      if (newName === null) return;
+      const trimmed = newName.trim();
+      if (!trimmed) return;
+      hs.label = trimmed;
+      await putProjectToDB(p);
+      refreshEditor();
+      showToast('Hotspot renomeado.');
+    }
+
+    async function deleteScene(id) {
+      const p = projects.find(x => x.id === editingProjectId);
+      p.scenes = p.scenes.filter(s => s.id !== id);
+      if (editingSceneId === id) editingSceneId = p.scenes[0]?.id || null;
+      await putProjectToDB(p); refreshEditor();
+    }
+    async function deleteHotspot(hid) {
+      const p = projects.find(x => x.id === editingProjectId);
+      const s = p.scenes.find(x => x.id === editingSceneId);
+      s.hotspots = (s.hotspots || []).filter(h => h.id !== hid);
+      await putProjectToDB(p); refreshEditor();
+    }
+    async function deleteRender(rid) {
+      const p = projects.find(x => x.id === editingProjectId);
+      p.renders = (p.renders || []).filter(r => r.id !== rid);
+      await putProjectToDB(p); refreshEditor();
+    }
+
+    // ==================== PORTAL CLIENTE ====================
+    function handleClientLogin(e) {
+      e.preventDefault();
+      const user = document.getElementById('login-user').value.trim();
+      const pass = document.getElementById('login-pass').value.trim();
+      const slug = new URLSearchParams(window.location.search).get('tour');
+      const project = projects.find(p => p.slug === slug && p.active !== false && p.login === user && p.password === pass);
+      if (!project) return document.getElementById('login-error').classList.remove('hidden');
+      document.getElementById('login-error').classList.add('hidden');
+      isAdminPreview = false;
+      recordProjectAccess(project, 'Cliente');
+      openClientPortal(project);
+    }
+
+    function openClientPortal(project) {
+      activeClientProject = project;
+      document.getElementById('admin-view').classList.add('hidden');
+      document.getElementById('login-view').classList.add('hidden');
+      document.getElementById('client-view').classList.remove('hidden');
+      document.getElementById('client-project-name').textContent = project.projectName;
+      document.getElementById('client-name-label').textContent = project.clientName;
+
+      if (clientViewer) clientViewer.dispose();
+      clientViewer = createPanoramaViewer(document.getElementById('viewer-container'), document.getElementById('hotspots-layer'), null, true);
+      if (project.scenes?.length) loadClientScene(project.scenes[0].id);
+
+      document.getElementById('client-gallery-grid').innerHTML = (project.renders || []).map(r => {
+        const url = r.blob ? URL.createObjectURL(r.blob) : (r.imageUrl || '');
+        return `<div onclick="document.getElementById('lightbox-img').src='${url}'; document.getElementById('lightbox').classList.remove('hidden')" class="cursor-zoom-in rounded-2xl overflow-hidden border border-white/10 bg-surface aspect-video"><img src="${url}" class="w-full h-full object-cover" /></div>`;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    function loadClientScene(sceneId) {
+      const fade = document.getElementById('tour-fade');
+      fade.style.opacity = '1';
+      setTimeout(() => {
+        const scene = activeClientProject.scenes.find(s => s.id === sceneId);
+        if (!scene?.blob && !scene?.imageUrl) { fade.style.opacity = '0'; return; }
+        document.getElementById('current-scene-title').textContent = scene.name;
+        clientViewer.loadBlob(scene.blob || scene.imageUrl, scene.initialLon ?? 0, scene.initialLat ?? 0);
+        clientViewer.setHotspots((scene.hotspots || []).map(h => ({ ...h, onClick: () => loadClientScene(h.targetSceneId) })));
+        fade.style.opacity = '0';
+      }, 220);
+    }
+
+    function switchClientTab(tab) {
+      const isTour = tab === 'tour';
+      document.getElementById('client-tour-tab').classList.toggle('hidden', !isTour);
+      document.getElementById('client-gallery-tab').classList.toggle('hidden', isTour);
+      if (isTour && clientViewer) clientViewer.resize();
+    }
+
+    function resetGyroCalibration() {
+      lastGyroAlpha = null;
+      lastGyroBeta = null;
+      lastGyroGamma = null;
+      gyroCalibrated = false;
+      gyroBaseQuat = null;
+      gyroCurrQuat = null;
+      gyroPrevQuat = null;
+    }
+
+    function enableGyro() {
+      if (!clientViewer || clientViewer.state.gyroEnabled) return;
+      const activate = () => {
+        resetGyroCalibration();
+        clientViewer.state.gyroEnabled = true;
+        document.getElementById('btn-gyro').classList.add('text-gold-400');
+        window.addEventListener('deviceorientation', handleOrientation, true);
+      };
+      if (typeof DeviceOrientationEvent?.requestPermission === 'function') {
+        DeviceOrientationEvent.requestPermission().then(r => { if (r === 'granted') activate(); }).catch(() => {});
+      } else activate();
+    }
+
+    function toggleVRMode() {
+      if (!clientViewer) return;
+      clientViewer.state.vrMode = !clientViewer.state.vrMode;
+      document.getElementById('btn-vr').classList.toggle('text-gold-400', clientViewer.state.vrMode);
+      if (clientViewer.state.vrMode) enableGyro();
+    }
+
+    function toggleGyro() {
+      if (!clientViewer) return;
+      if (typeof DeviceOrientationEvent?.requestPermission === 'function') {
+        DeviceOrientationEvent.requestPermission().then(r => { if (r === 'granted') toggleGyroListener(); }).catch(() => {});
+      } else toggleGyroListener();
+    }
+    function toggleGyroListener() {
+      clientViewer.state.gyroEnabled = !clientViewer.state.gyroEnabled;
+      document.getElementById('btn-gyro').classList.toggle('text-gold-400', clientViewer.state.gyroEnabled);
+      if (clientViewer.state.gyroEnabled) {
+        resetGyroCalibration();
+        window.addEventListener('deviceorientation', handleOrientation, true);
+      } else {
+        window.removeEventListener('deviceorientation', handleOrientation, true);
+        resetGyroCalibration();
+      }
+    }
+    function shortestAngleDeltaDeg(curr, prev) {
+      let d = (curr - prev) % 360;
+      if (d > 180) d -= 360;
+      if (d < -180) d += 360;
+      return d;
+    }
+    let gyroSamplesCount = 0;
+    function getScreenAngleDeg() {
+      if (screen.orientation && typeof screen.orientation.angle === 'number') return screen.orientation.angle;
+      if (typeof window.orientation === 'number') return window.orientation;
+      return 0;
+    }
+    function handleOrientation(e) {
+      if (!clientViewer?.state.gyroEnabled || clientViewer.state.isDragging) return;
+      if (e.alpha === null || e.beta === null || Number.isNaN(Number(e.alpha)) || Number.isNaN(Number(e.beta))) return;
+      const alpha = Number(e.alpha);
+      const beta = Number(e.beta);
+      const gamma = (e.gamma === null || Number.isNaN(Number(e.gamma))) ? 0 : Number(e.gamma);
+      const orient = getScreenAngleDeg();
+
+      const qNow = computeDeviceQuaternion(alpha, beta, gamma, orient);
+      if (!gyroCalibrated) {
+        gyroBaseQuat = qNow.clone();
+        gyroPrevQuat = qNow.clone();
+        lastGyroAlpha = alpha;
+        lastGyroBeta = beta;
+        lastGyroGamma = gamma;
+        gyroSamplesCount = 0;
+        gyroCalibrated = true;
+        return;
+      }
+
+      gyroSamplesCount++;
+      if (gyroSamplesCount <= 2) {
+        gyroPrevQuat = qNow.clone();
+        return;
+      }
+
+      // Delta relativo entre frames via quaternion (sem gimbal lock ao inclinar para cima)
+      const qDelta = gyroPrevQuat.clone().invert().multiply(qNow);
+      gyroPrevQuat = qNow.clone();
+
+      // Converte delta para eixos yaw/pitch de forma estável
+      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(qNow);
+      const prevForward = new THREE.Vector3(0, 0, -1).applyQuaternion(gyroBaseQuat);
+      // Usa delta angular incremental suave
+      const eDelta = new THREE.Euler().setFromQuaternion(qDelta, 'YXZ');
+      const dYawDeg = THREE.MathUtils.radToDeg(eDelta.y);
+      const dPitchDeg = THREE.MathUtils.radToDeg(eDelta.x);
+
+      // Ignora picos extremos isolados de sensor
+      if (Math.abs(dYawDeg) > 35 || Math.abs(dPitchDeg) > 35) return;
+
+      // Deadzone leve anti-tremor
+      const yawStep = Math.abs(dYawDeg) < 0.08 ? 0 : Math.max(-4.5, Math.min(4.5, dYawDeg));
+      const pitchStep = Math.abs(dPitchDeg) < 0.08 ? 0 : Math.max(-4.0, Math.min(4.0, dPitchDeg));
+
+      clientViewer.state.targetLon -= yawStep * 0.9;
+      clientViewer.state.targetLat = Math.max(-85, Math.min(85, clientViewer.state.targetLat + pitchStep * 0.9));
+      void forward; void prevForward;
+    }
+    function toggleFullscreen() {
+      const el = document.getElementById('viewer-container');
+      if (!document.fullscreenElement) el.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    }
+    function logoutClient() {
+      window.removeEventListener('deviceorientation', handleOrientation, true); resetGyroCalibration();
+      clientViewer?.dispose(); clientViewer = null;
+      document.getElementById('client-view').classList.add('hidden');
+      if (isAdminPreview) { isAdminPreview = false; document.getElementById('admin-view').classList.remove('hidden'); }
+      else document.getElementById('login-view').classList.remove('hidden');
+    }
+
+    (async function init() {
+      lucide.createIcons();
+      const localProjects = await loadProjectsFromDB();
+      const cloudProjects = await loadProjectsFromCloud();
+      if (cloudProjects && cloudProjects.length) {
+        const localMap = new Map((localProjects || []).map(p => [p.id, p]));
+        projects = cloudProjects.map(cp => {
+          const lp = localMap.get(cp.id);
+          if (!lp) return cp;
+          const localSceneMap = new Map((lp.scenes || []).map(s => [s.id, s]));
+          const localRenderMap = new Map((lp.renders || []).map(r => [r.id, r]));
+          return {
+            ...cp,
+            scenes: (cp.scenes || []).map(cs => ({
+              ...cs,
+              blob: cs.blob || localSceneMap.get(cs.id)?.blob || null,
+              imageUrl: cs.imageUrl || localSceneMap.get(cs.id)?.imageUrl || null
+            })),
+            renders: (cp.renders || []).map(cr => ({
+              ...cr,
+              blob: cr.blob || localRenderMap.get(cr.id)?.blob || null,
+              imageUrl: cr.imageUrl || localRenderMap.get(cr.id)?.imageUrl || null
+            }))
+          };
+        });
+        // Inclui projetos locais que ainda não subiram para a nuvem
+        const cloudIds = new Set(cloudProjects.map(p => p.id));
+        (localProjects || []).forEach(lp => { if (!cloudIds.has(lp.id)) projects.push(lp); });
+      } else {
+        projects = localProjects || [];
+      }
+      const tourSlug = new URLSearchParams(window.location.search).get('tour');
+      if (tourSlug) {
+        document.getElementById('admin-view').classList.add('hidden');
+        document.getElementById('login-view').classList.remove('hidden');
+        const found = projects.find(p => p.slug === tourSlug);
+        if (found) document.getElementById('login-project-subtitle').textContent = found.projectName;
+      } else {
+        renderProjects();
+      }
+      const splash = document.getElementById('splash-screen');
+      if (splash) {
+        setTimeout(() => {
+          splash.style.opacity = '0';
+          setTimeout(() => splash.remove(), 520);
+        }, 700);
+      }
+    })();
   </script>
 </body>
 </html>
