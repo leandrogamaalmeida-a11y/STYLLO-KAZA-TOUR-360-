@@ -83,19 +83,6 @@
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
-  <div id="splash-screen" class="fixed inset-0 z-[120] flex flex-col items-center justify-center bg-[#182230] transition-opacity duration-500 select-none">
-    <div class="relative flex flex-col items-center">
-      <div class="relative flex items-center pr-12">
-        <span class="font-script text-5xl sm:text-6xl text-gold-400 tracking-wide leading-none">Styllo Kaza</span>
-        <svg class="w-11 h-12 absolute right-0 -top-1 text-gold-400" viewBox="0 0 60 66" fill="currentColor" aria-hidden="true">
-          <g transform="translate(26, 2) rotate(18) scale(0.42)"><path d="M24 22 C16 6, 0 4, 2 18 C3 26, 14 28, 22 25 C14 28, 6 38, 14 44 C20 48, 24 38, 24 28 C24 38, 28 48, 34 44 C42 38, 34 28, 26 25 C34 28, 45 26, 46 18 C48 4, 32 6, 24 22 Z"/></g>
-          <g transform="translate(34, 21) rotate(-14) scale(0.48)"><path d="M24 22 C16 6, 0 4, 2 18 C3 26, 14 28, 22 25 C14 28, 6 38, 14 44 C20 48, 24 38, 24 28 C24 38, 28 48, 34 44 C42 38, 34 28, 26 25 C34 28, 45 26, 46 18 C48 4, 32 6, 24 22 Z"/></g>
-          <g transform="translate(11, 35) rotate(-22) scale(0.56)"><path d="M24 22 C16 6, 0 4, 2 18 C3 26, 14 28, 22 25 C14 28, 6 38, 14 44 C20 48, 24 38, 24 28 C24 38, 28 48, 34 44 C42 38, 34 28, 26 25 C34 28, 45 26, 46 18 C48 4, 32 6, 24 22 Z"/></g>
-        </svg>
-      </div>
-      <span class="font-serif text-lg tracking-[0.25em] text-gold-400/95 mt-2">360°</span>
-    </div>
-  </div>
 
   <div id="toast" class="fixed bottom-6 right-6 z-[100] hidden items-center gap-3 bg-surface border border-gold-500/40 text-stone-100 px-5 py-3 rounded-xl shadow-2xl">
     <i data-lucide="check-circle-2" class="w-5 h-5 text-gold-500"></i>
@@ -389,8 +376,20 @@
     </div>
   </div>
 
-  <div id="lightbox" onclick="this.classList.add('hidden')" class="hidden fixed inset-0 z-[90] bg-black/95 flex items-center justify-center p-4 cursor-zoom-out">
-    <img id="lightbox-img" src="" class="max-w-full max-h-[90vh] rounded-xl shadow-2xl" />
+  <div id="lightbox" onclick="closeLightbox()" class="hidden fixed inset-0 z-[90] bg-black/95 flex items-center justify-center p-4 select-none touch-pan-y">
+    <button id="lightbox-back-btn" type="button" onclick="event.stopPropagation(); closeLightbox();" class="fixed top-4 left-4 z-[96] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-stone-100 text-sm font-medium backdrop-blur-md">
+      <i data-lucide="arrow-left" class="w-4 h-4"></i> Voltar
+    </button>
+    <button type="button" onclick="event.stopPropagation(); stepLightbox(-1);" aria-label="Anterior" class="hidden sm:flex fixed left-4 top-1/2 -translate-y-1/2 z-[95] w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 items-center justify-center text-white">
+      <i data-lucide="chevron-left" class="w-6 h-6"></i>
+    </button>
+    <div id="lightbox-stage" onclick="event.stopPropagation();" class="relative w-full max-w-5xl max-h-[90vh] flex flex-col items-center justify-center overflow-hidden">
+      <img id="lightbox-img" src="" class="max-w-full max-h-[84vh] rounded-xl shadow-2xl transition-transform duration-150 ease-out cursor-grab active:cursor-grabbing" draggable="false" />
+      <p id="lightbox-caption" class="mt-3 text-xs text-stone-300 tracking-wide"></p>
+    </div>
+    <button type="button" onclick="event.stopPropagation(); stepLightbox(1);" aria-label="Próxima" class="hidden sm:flex fixed right-4 top-1/2 -translate-y-1/2 z-[95] w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 items-center justify-center text-white">
+      <i data-lucide="chevron-right" class="w-6 h-6"></i>
+    </button>
   </div>
 
   <script>
@@ -400,9 +399,9 @@
 
     // === SINCRONIZAÇÃO NA NUVEM (SUPABASE) ===
     // Cole sua Project URL e anon key abaixo para sincronizar projetos entre notebook, celular e tablet.
-    const SUPABASE_URL = 'https://kjdqbrdmofojnblfktfb.supabase.co';
-    const SUPABASE_ANON_KEY = 'sb_publishable_JOu3GkITsmtcqByTJfrgag_uxh1xcXI';
-    const SUPABASE_BUCKET = 'tour-media';
+    const SUPABASE_URL = '';
+    const SUPABASE_ANON_KEY = '';
+    const SUPABASE_BUCKET = 'styllokaza-media';
     const SUPABASE_TABLE = 'styllokaza_projects';
     let supaClient = null;
     if (window.supabase && SUPABASE_URL && SUPABASE_ANON_KEY) {
@@ -500,20 +499,6 @@
     let editingProjectId = null, editingSceneId = null, addHotspotMode = false;
     let activeClientProject = null, isAdminPreview = false;
     let editorViewer = null, clientViewer = null;
-    let lastGyroAlpha = null, lastGyroBeta = null, lastGyroGamma = null, gyroCalibrated = false;
-    let gyroBaseQuat = null, gyroCurrQuat = null, gyroPrevQuat = null;
-    const _deg2rad = Math.PI / 180;
-    const _zee = new THREE.Vector3(0, 0, 1);
-    const _euler = new THREE.Euler();
-    const _q0 = new THREE.Quaternion();
-    const _q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)); // -PI/2 around X
-    function computeDeviceQuaternion(alpha, beta, gamma, orientDeg) {
-      _euler.set(beta * _deg2rad, alpha * _deg2rad, -gamma * _deg2rad, 'YXZ');
-      const q = new THREE.Quaternion().setFromEuler(_euler);
-      q.multiply(_q1);
-      q.multiply(_q0.setFromAxisAngle(_zee, -orientDeg * _deg2rad));
-      return q;
-    }
 
     function getAccessLogs() {
       try { return JSON.parse(localStorage.getItem(ACCESS_LOG_KEY) || '[]'); }
@@ -847,103 +832,66 @@
         state.gazeTargetId = null; state.gazeStartTime = 0; state.gazeTriggered = false;
         setCameraView(initialLon, initialLat);
 
-        const applyTextureToSphere = (texture) => {
+        const texLoader = new THREE.TextureLoader();
+        texLoader.setCrossOrigin('anonymous');
+        texLoader.load(url, (texture) => {
           texture.wrapS = THREE.RepeatWrapping;
           texture.wrapT = THREE.ClampToEdgeWrapping;
-          const img = texture.image;
-          const isPOT = img && ((img.width & (img.width - 1)) === 0) && ((img.height & (img.height - 1)) === 0);
-          texture.generateMipmaps = Boolean(isPOT);
-          texture.minFilter = isPOT ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+          texture.generateMipmaps = true;
+          texture.minFilter = THREE.LinearMipmapLinearFilter;
           texture.magFilter = THREE.LinearFilter;
-          texture.anisotropy = isPOT ? Math.min(4, state.renderer.capabilities.getMaxAnisotropy()) : 1;
+          texture.anisotropy = state.renderer.capabilities.getMaxAnisotropy();
           if ('SRGBColorSpace' in THREE) texture.colorSpace = THREE.SRGBColorSpace;
           else texture.encoding = THREE.sRGBEncoding;
-          texture.flipY = true;
-          texture.needsUpdate = true;
+
+          const imgW = texture.image?.width || 2;
+          const imgH = texture.image?.height || 1;
+          const aspect = imgW / imgH;
+          // Se a imagem não for exatamente 2:1 (ex.: recortada no topo/base), compensa o mapeamento vertical
+          // para não puxar o teto/LED em direção ao polo (efeito de bico/boleado).
+          const vScale = (aspect > 2.01 ? (aspect / 2.0) : 1.0) * 1.06;
 
           const material = new THREE.ShaderMaterial({
+            side: THREE.BackSide,
+            depthWrite: false,
             uniforms: {
-              uMap: { value: texture },
-              uFlipY: { value: texture.flipY ? 1.0 : 0.0 }
+              tEquirect: { value: texture },
+              uVScale: { value: vScale }
             },
             vertexShader: `
-              varying vec3 vDir;
+              varying vec3 vWorldDirection;
               void main() {
-                vDir = normalize(position);
+                vWorldDirection = position;
                 gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
               }
             `,
             fragmentShader: `
-              uniform sampler2D uMap;
-              uniform float uFlipY;
-              varying vec3 vDir;
-              const float PI = 3.141592653589793;
+              #define PI 3.14159265359
+              uniform sampler2D tEquirect;
+              uniform float uVScale;
+              varying vec3 vWorldDirection;
               void main() {
-                vec3 d = normalize(vDir);
-                float lon = atan(d.z, d.x);
-                float lat = asin(clamp(d.y, -0.999999, 0.999999));
-                float u = lon / (2.0 * PI) + 0.5;
-                float v = lat / PI + 0.5;
-                if (uFlipY < 0.5) v = 1.0 - v;
+                vec3 dir = normalize(vWorldDirection);
+                // Projeção equiretangular exata por pixel (sem distorção de vértice da esfera)
+                float u = atan(dir.z, dir.x) / (2.0 * PI) + 0.5;
+                float lat = asin(clamp(dir.y, -1.0, 1.0));
+                float v = (lat / PI) * uVScale + 0.5;
                 vec2 uv = vec2(fract(u), clamp(v, 0.001, 0.999));
-                // Suavização de borda nos polos (zênite/nadir) para evitar pinçamento/curvatura da malha
-                float poleFade = smoothstep(0.992, 1.0, abs(d.y));
-                vec2 poleUv = vec2(0.5, d.y > 0.0 ? 0.999 : 0.001);
-                vec4 cMain = texture2D(uMap, uv);
-                vec4 cPole = texture2D(uMap, poleUv);
-                gl_FragColor = mix(cMain, cPole, poleFade * 0.35);
+                gl_FragColor = texture2D(tEquirect, uv);
               }
-            `,
-            side: THREE.DoubleSide,
-            depthWrite: false
+            `
           });
 
           if (state.mesh) {
-            state.mesh.material?.uniforms?.uMap?.value?.dispose();
-            state.mesh.material?.dispose();
+            state.mesh.material.uniforms?.tEquirect?.value?.dispose();
+            state.mesh.material.map?.dispose();
+            state.mesh.material.dispose();
             state.scene.remove(state.mesh);
           }
-          const skyGeo = new THREE.SphereGeometry(500, 192, 144);
-          skyGeo.scale(-1, 1, 1);
+          const skyGeo = new THREE.SphereGeometry(500, 64, 48);
           state.mesh = new THREE.Mesh(skyGeo, material);
           state.scene.add(state.mesh);
-          if (containerEl.clientWidth && containerEl.clientHeight) {
-            state.renderer.setSize(containerEl.clientWidth, containerEl.clientHeight);
-          }
-        };
-
-        const tryLoadImage = (srcUrl, useCors, allowFallback) => {
-          const imgEl = new Image();
-          if (useCors && /^https?:\/\//i.test(srcUrl)) imgEl.crossOrigin = 'anonymous';
-          imgEl.onload = () => {
-            const texture = new THREE.Texture(imgEl);
-            applyTextureToSphere(texture);
-          };
-          imgEl.onerror = () => {
-            if (useCors) {
-              tryLoadImage(srcUrl, false, allowFallback);
-              return;
-            }
-            if (!allowFallback) return;
-            fetch(srcUrl, { mode: 'cors' }).then(r => {
-              if (!r.ok) throw new Error('HTTP ' + r.status);
-              return r.blob();
-            }).then(b => {
-              const bUrl = URL.createObjectURL(b);
-              const img2 = new Image();
-              img2.onload = () => {
-                const texture = new THREE.Texture(img2);
-                applyTextureToSphere(texture);
-                setTimeout(() => URL.revokeObjectURL(bUrl), 4000);
-              };
-              img2.src = bUrl;
-            }).catch(() => {
-              showToast('Não foi possível carregar a imagem 360° desta cena.');
-            });
-          };
-          imgEl.src = srcUrl;
-        };
-        tryLoadImage(url, true, true);
+        });
       };
 
       const getOrCreateHotspotEl = (key, hs, showLabel) => {
@@ -1070,11 +1018,9 @@
 
       const animate = () => {
         state.rafId = requestAnimationFrame(animate);
-        const smoothFactor = state.gyroEnabled ? 0.065 : 0.12;
-        state.lon += (state.targetLon - state.lon) * smoothFactor;
-        state.lat += (state.targetLat - state.lat) * smoothFactor;
-        state.targetLat = Math.max(-85, Math.min(85, state.targetLat));
-        state.lat = Math.max(-85, Math.min(85, state.lat));
+        state.lon += (state.targetLon - state.lon) * 0.12;
+        state.lat += (state.targetLat - state.lat) * 0.12;
+        state.lat = Math.max(-65, Math.min(65, state.lat));
         const phi = THREE.MathUtils.degToRad(90 - state.lat), theta = THREE.MathUtils.degToRad(state.lon);
         state.camera.up.set(0, 1, 0);
         state.camera.lookAt(500 * Math.sin(phi) * Math.cos(theta), 500 * Math.cos(phi), 500 * Math.sin(phi) * Math.sin(theta));
@@ -1333,10 +1279,14 @@
       clientViewer = createPanoramaViewer(document.getElementById('viewer-container'), document.getElementById('hotspots-layer'), null, true);
       if (project.scenes?.length) loadClientScene(project.scenes[0].id);
 
-      document.getElementById('client-gallery-grid').innerHTML = (project.renders || []).map(r => {
-        const url = r.blob ? URL.createObjectURL(r.blob) : (r.imageUrl || '');
-        return `<div onclick="document.getElementById('lightbox-img').src='${url}'; document.getElementById('lightbox').classList.remove('hidden')" class="cursor-zoom-in rounded-2xl overflow-hidden border border-white/10 bg-surface aspect-video"><img src="${url}" class="w-full h-full object-cover" /></div>`;
-      }).join('');
+      const galleryItems = (project.renders || []).map(r => ({
+        url: r.blob ? URL.createObjectURL(r.blob) : (r.imageUrl || ''),
+        name: r.name || ''
+      }));
+      window._clientGalleryItems = galleryItems;
+      document.getElementById('client-gallery-grid').innerHTML = galleryItems.map((item, idx) => `
+        <div onclick="openLightbox(${idx})" class="cursor-zoom-in rounded-2xl overflow-hidden border border-white/10 bg-surface aspect-video"><img src="${item.url}" class="w-full h-full object-cover" /></div>
+      `).join('');
       lucide.createIcons();
     }
 
@@ -1360,23 +1310,12 @@
       if (isTour && clientViewer) clientViewer.resize();
     }
 
-    function resetGyroCalibration() {
-      lastGyroAlpha = null;
-      lastGyroBeta = null;
-      lastGyroGamma = null;
-      gyroCalibrated = false;
-      gyroBaseQuat = null;
-      gyroCurrQuat = null;
-      gyroPrevQuat = null;
-    }
-
     function enableGyro() {
       if (!clientViewer || clientViewer.state.gyroEnabled) return;
       const activate = () => {
-        resetGyroCalibration();
         clientViewer.state.gyroEnabled = true;
         document.getElementById('btn-gyro').classList.add('text-gold-400');
-        window.addEventListener('deviceorientation', handleOrientation, true);
+        window.addEventListener('deviceorientation', handleOrientation);
       };
       if (typeof DeviceOrientationEvent?.requestPermission === 'function') {
         DeviceOrientationEvent.requestPermission().then(r => { if (r === 'granted') activate(); }).catch(() => {});
@@ -1399,74 +1338,13 @@
     function toggleGyroListener() {
       clientViewer.state.gyroEnabled = !clientViewer.state.gyroEnabled;
       document.getElementById('btn-gyro').classList.toggle('text-gold-400', clientViewer.state.gyroEnabled);
-      if (clientViewer.state.gyroEnabled) {
-        resetGyroCalibration();
-        window.addEventListener('deviceorientation', handleOrientation, true);
-      } else {
-        window.removeEventListener('deviceorientation', handleOrientation, true);
-        resetGyroCalibration();
-      }
-    }
-    function shortestAngleDeltaDeg(curr, prev) {
-      let d = (curr - prev) % 360;
-      if (d > 180) d -= 360;
-      if (d < -180) d += 360;
-      return d;
-    }
-    let gyroSamplesCount = 0;
-    function getScreenAngleDeg() {
-      if (screen.orientation && typeof screen.orientation.angle === 'number') return screen.orientation.angle;
-      if (typeof window.orientation === 'number') return window.orientation;
-      return 0;
+      if (clientViewer.state.gyroEnabled) window.addEventListener('deviceorientation', handleOrientation);
+      else window.removeEventListener('deviceorientation', handleOrientation);
     }
     function handleOrientation(e) {
-      if (!clientViewer?.state.gyroEnabled || clientViewer.state.isDragging) return;
-      if (e.alpha === null || e.beta === null || Number.isNaN(Number(e.alpha)) || Number.isNaN(Number(e.beta))) return;
-      const alpha = Number(e.alpha);
-      const beta = Number(e.beta);
-      const gamma = (e.gamma === null || Number.isNaN(Number(e.gamma))) ? 0 : Number(e.gamma);
-      const orient = getScreenAngleDeg();
-
-      const qNow = computeDeviceQuaternion(alpha, beta, gamma, orient);
-      if (!gyroCalibrated) {
-        gyroBaseQuat = qNow.clone();
-        gyroPrevQuat = qNow.clone();
-        lastGyroAlpha = alpha;
-        lastGyroBeta = beta;
-        lastGyroGamma = gamma;
-        gyroSamplesCount = 0;
-        gyroCalibrated = true;
-        return;
-      }
-
-      gyroSamplesCount++;
-      if (gyroSamplesCount <= 2) {
-        gyroPrevQuat = qNow.clone();
-        return;
-      }
-
-      // Delta relativo entre frames via quaternion (sem gimbal lock ao inclinar para cima)
-      const qDelta = gyroPrevQuat.clone().invert().multiply(qNow);
-      gyroPrevQuat = qNow.clone();
-
-      // Converte delta para eixos yaw/pitch de forma estável
-      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(qNow);
-      const prevForward = new THREE.Vector3(0, 0, -1).applyQuaternion(gyroBaseQuat);
-      // Usa delta angular incremental suave
-      const eDelta = new THREE.Euler().setFromQuaternion(qDelta, 'YXZ');
-      const dYawDeg = THREE.MathUtils.radToDeg(eDelta.y);
-      const dPitchDeg = THREE.MathUtils.radToDeg(eDelta.x);
-
-      // Ignora picos extremos isolados de sensor
-      if (Math.abs(dYawDeg) > 35 || Math.abs(dPitchDeg) > 35) return;
-
-      // Deadzone leve anti-tremor
-      const yawStep = Math.abs(dYawDeg) < 0.08 ? 0 : Math.max(-4.5, Math.min(4.5, dYawDeg));
-      const pitchStep = Math.abs(dPitchDeg) < 0.08 ? 0 : Math.max(-4.0, Math.min(4.0, dPitchDeg));
-
-      clientViewer.state.targetLon -= yawStep * 0.9;
-      clientViewer.state.targetLat = Math.max(-85, Math.min(85, clientViewer.state.targetLat + pitchStep * 0.9));
-      void forward; void prevForward;
+      if (!clientViewer?.state.gyroEnabled) return;
+      if (e.alpha !== null) clientViewer.state.targetLon = -e.alpha;
+      if (e.beta !== null) clientViewer.state.targetLat = Math.max(-65, Math.min(65, e.beta - 90));
     }
     function toggleFullscreen() {
       const el = document.getElementById('viewer-container');
@@ -1474,7 +1352,7 @@
       else document.exitFullscreen?.();
     }
     function logoutClient() {
-      window.removeEventListener('deviceorientation', handleOrientation, true); resetGyroCalibration();
+      window.removeEventListener('deviceorientation', handleOrientation);
       clientViewer?.dispose(); clientViewer = null;
       document.getElementById('client-view').classList.add('hidden');
       if (isAdminPreview) { isAdminPreview = false; document.getElementById('admin-view').classList.remove('hidden'); }
@@ -1485,33 +1363,7 @@
       lucide.createIcons();
       const localProjects = await loadProjectsFromDB();
       const cloudProjects = await loadProjectsFromCloud();
-      if (cloudProjects && cloudProjects.length) {
-        const localMap = new Map((localProjects || []).map(p => [p.id, p]));
-        projects = cloudProjects.map(cp => {
-          const lp = localMap.get(cp.id);
-          if (!lp) return cp;
-          const localSceneMap = new Map((lp.scenes || []).map(s => [s.id, s]));
-          const localRenderMap = new Map((lp.renders || []).map(r => [r.id, r]));
-          return {
-            ...cp,
-            scenes: (cp.scenes || []).map(cs => ({
-              ...cs,
-              blob: cs.blob || localSceneMap.get(cs.id)?.blob || null,
-              imageUrl: cs.imageUrl || localSceneMap.get(cs.id)?.imageUrl || null
-            })),
-            renders: (cp.renders || []).map(cr => ({
-              ...cr,
-              blob: cr.blob || localRenderMap.get(cr.id)?.blob || null,
-              imageUrl: cr.imageUrl || localRenderMap.get(cr.id)?.imageUrl || null
-            }))
-          };
-        });
-        // Inclui projetos locais que ainda não subiram para a nuvem
-        const cloudIds = new Set(cloudProjects.map(p => p.id));
-        (localProjects || []).forEach(lp => { if (!cloudIds.has(lp.id)) projects.push(lp); });
-      } else {
-        projects = localProjects || [];
-      }
+      projects = (cloudProjects && cloudProjects.length) ? cloudProjects : localProjects;
       const tourSlug = new URLSearchParams(window.location.search).get('tour');
       if (tourSlug) {
         document.getElementById('admin-view').classList.add('hidden');
@@ -1521,13 +1373,86 @@
       } else {
         renderProjects();
       }
-      const splash = document.getElementById('splash-screen');
-      if (splash) {
-        setTimeout(() => {
-          splash.style.opacity = '0';
-          setTimeout(() => splash.remove(), 520);
-        }, 700);
-      }
+    })();
+
+    let lightboxIndex = 0;
+    let lbDragging = false, lbStartX = 0, lbDeltaX = 0;
+
+    function renderLightboxSlide() {
+      const items = window._clientGalleryItems || [];
+      if (!items.length) return;
+      lightboxIndex = ((lightboxIndex % items.length) + items.length) % items.length;
+      const item = items[lightboxIndex];
+      const img = document.getElementById('lightbox-img');
+      img.style.transition = 'none';
+      img.style.transform = 'translateX(0px)';
+      img.src = item.url;
+      document.getElementById('lightbox-caption').textContent = `${lightboxIndex + 1} / ${items.length}${item.name ? ' • ' + item.name : ''}`;
+    }
+
+    function openLightbox(index) {
+      lightboxIndex = index || 0;
+      document.getElementById('lightbox').classList.remove('hidden');
+      renderLightboxSlide();
+      lucide.createIcons();
+    }
+
+    function closeLightbox() {
+      lbDragging = false;
+      lbDeltaX = 0;
+      const img = document.getElementById('lightbox-img');
+      if (img) { img.style.transform = 'translateX(0px)'; }
+      document.getElementById('lightbox').classList.add('hidden');
+    }
+
+    function stepLightbox(delta) {
+      const items = window._clientGalleryItems || [];
+      if (items.length <= 1) return;
+      lightboxIndex += delta;
+      renderLightboxSlide();
+    }
+
+    (function bindLightboxSwipe() {
+      const stage = document.getElementById('lightbox-stage');
+      const img = document.getElementById('lightbox-img');
+      if (!stage || !img) return;
+
+      const onStart = (x) => {
+        if (document.getElementById('lightbox').classList.contains('hidden')) return;
+        lbDragging = true;
+        lbStartX = x;
+        lbDeltaX = 0;
+        img.style.transition = 'none';
+      };
+
+      const onMove = (x) => {
+        if (!lbDragging) return;
+        lbDeltaX = x - lbStartX;
+        img.style.transform = `translateX(${lbDeltaX}px)`;
+      };
+
+      const onEnd = () => {
+        if (!lbDragging) return;
+        lbDragging = false;
+        const threshold = Math.min(90, stage.clientWidth * 0.18);
+        img.style.transition = 'transform 0.2s ease-out';
+        if (Math.abs(lbDeltaX) > threshold) {
+          stepLightbox(lbDeltaX < 0 ? 1 : -1);
+        } else {
+          img.style.transform = 'translateX(0px)';
+        }
+        lbDeltaX = 0;
+      };
+
+      stage.addEventListener('pointerdown', (e) => { e.stopPropagation(); onStart(e.clientX); });
+      window.addEventListener('pointermove', (e) => onMove(e.clientX));
+      window.addEventListener('pointerup', onEnd);
+      window.addEventListener('keydown', (e) => {
+        if (document.getElementById('lightbox').classList.contains('hidden')) return;
+        if (e.key === 'ArrowRight') stepLightbox(1);
+        if (e.key === 'ArrowLeft') stepLightbox(-1);
+        if (e.key === 'Escape') closeLightbox();
+      });
     })();
   </script>
 </body>
