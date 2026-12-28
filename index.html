@@ -386,11 +386,22 @@
     <button id="lightbox-back-btn" type="button" onclick="event.stopPropagation(); closeLightbox();" class="fixed top-4 left-4 z-[96] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-stone-100 text-sm font-medium backdrop-blur-md">
       <i data-lucide="arrow-left" class="w-4 h-4"></i> Voltar
     </button>
+    <div onclick="event.stopPropagation();" class="fixed top-4 right-4 z-[96] flex items-center gap-2">
+      <button type="button" onclick="adjustLightboxZoom(-0.5)" title="Reduzir zoom" class="p-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-stone-100 backdrop-blur-md">
+        <i data-lucide="zoom-out" class="w-4 h-4"></i>
+      </button>
+      <button type="button" onclick="adjustLightboxZoom(0.5)" title="Aumentar zoom" class="p-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-stone-100 backdrop-blur-md">
+        <i data-lucide="zoom-in" class="w-4 h-4"></i>
+      </button>
+      <button type="button" onclick="downloadCurrentRender()" title="Baixar imagem" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-obsidian text-xs font-semibold">
+        <i data-lucide="download" class="w-4 h-4"></i> Baixar
+      </button>
+    </div>
     <button type="button" onclick="event.stopPropagation(); stepLightbox(-1);" aria-label="Anterior" class="hidden sm:flex fixed left-4 top-1/2 -translate-y-1/2 z-[95] w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 items-center justify-center text-white">
       <i data-lucide="chevron-left" class="w-6 h-6"></i>
     </button>
     <div id="lightbox-stage" onclick="event.stopPropagation();" class="relative w-full max-w-5xl max-h-[90vh] flex flex-col items-center justify-center overflow-hidden">
-      <img id="lightbox-img" src="" class="max-w-full max-h-[84vh] rounded-xl shadow-2xl transition-transform duration-150 ease-out cursor-grab active:cursor-grabbing" draggable="false" />
+      <img id="lightbox-img" src="" class="max-w-full max-h-[84vh] rounded-xl shadow-2xl transition-transform duration-150 ease-out cursor-grab active:cursor-grabbing" style="touch-action: manipulation; -webkit-touch-callout: default; user-select: auto;" />
       <p id="lightbox-caption" class="mt-3 text-xs text-stone-300 tracking-wide"></p>
     </div>
     <button type="button" onclick="event.stopPropagation(); stepLightbox(1);" aria-label="Próxima" class="hidden sm:flex fixed right-4 top-1/2 -translate-y-1/2 z-[95] w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 items-center justify-center text-white">
@@ -861,7 +872,7 @@
           const aspect = imgW / imgH;
           // Se a imagem não for exatamente 2:1 (ex.: recortada no topo/base), compensa o mapeamento vertical
           // para não puxar o teto/LED em direção ao polo (efeito de bico/boleado).
-          const vScale = (aspect > 2.01 ? (aspect / 2.0) : 1.0) * 1.06;
+          const vScale = aspect > 2.01 ? (aspect / 2.0) : 1.0;
 
           const material = new THREE.ShaderMaterial({
             side: THREE.BackSide,
@@ -884,11 +895,13 @@
               varying vec3 vWorldDirection;
               void main() {
                 vec3 dir = normalize(vWorldDirection);
-                // Projeção equiretangular exata por pixel (sem distorção de vértice da esfera)
+                // Projeção equiretangular exata por pixel (mantém o LED do teto reto)
                 float u = atan(dir.z, dir.x) / (2.0 * PI) + 0.5;
                 float lat = asin(clamp(dir.y, -1.0, 1.0));
                 float v = (lat / PI) * uVScale + 0.5;
-                vec2 uv = vec2(fract(u), clamp(v, 0.001, 0.999));
+                // Evita o efeito de "buraco/redemoinho" no piso limitando apenas a borda inferior (nadir)
+                float vSafe = v < 0.08 ? 0.08 + (v - 0.08) * 0.2 : v;
+                vec2 uv = vec2(fract(u), clamp(vSafe, 0.002, 0.998));
                 gl_FragColor = texture2D(tEquirect, uv);
               }
             `
@@ -1379,6 +1392,7 @@
     function enableGyro() {
       if (!clientViewer || clientViewer.state.gyroEnabled) return;
       const activate = () => {
+        _lastGyroAlpha = null;
         clientViewer.state.gyroEnabled = true;
         document.getElementById('btn-gyro').classList.add('text-gold-400');
         window.addEventListener('deviceorientation', handleOrientation);
@@ -1404,13 +1418,30 @@
     function toggleGyroListener() {
       clientViewer.state.gyroEnabled = !clientViewer.state.gyroEnabled;
       document.getElementById('btn-gyro').classList.toggle('text-gold-400', clientViewer.state.gyroEnabled);
-      if (clientViewer.state.gyroEnabled) window.addEventListener('deviceorientation', handleOrientation);
+      if (clientViewer.state.gyroEnabled) { _lastGyroAlpha = null; window.addEventListener('deviceorientation', handleOrientation); }
       else window.removeEventListener('deviceorientation', handleOrientation);
     }
+    let _lastGyroAlpha = null;
     function handleOrientation(e) {
-      if (!clientViewer?.state.gyroEnabled) return;
-      if (e.alpha !== null) clientViewer.state.targetLon = -e.alpha;
-      if (e.beta !== null) clientViewer.state.targetLat = Math.max(-65, Math.min(65, e.beta - 90));
+      if (!clientViewer?.state.gyroEnabled || e.alpha === null || e.beta === null) return;
+      // Desenrola o ângulo alpha (0° <-> 360°) para evitar giros bruscos
+      let alpha = e.alpha;
+      if (_lastGyroAlpha === null) {
+        _lastGyroAlpha = alpha;
+      } else {
+        let delta = alpha - _lastGyroAlpha;
+        if (delta > 180) delta -= 360;
+        if (delta < -180) delta += 360;
+        // Ignora picos irreais do sensor
+        if (Math.abs(delta) < 45) {
+          clientViewer.state.targetLon -= delta;
+        }
+        _lastGyroAlpha = alpha;
+      }
+      // Mapeia beta com suavidade e trava nos polos (-65° a +65°)
+      const screenAngle = (window.screen?.orientation?.angle ?? window.orientation ?? 0);
+      let rawLat = (screenAngle === 90 || screenAngle === -90) ? (Math.abs(e.gamma ?? 0) - 90) : (e.beta - 90);
+      clientViewer.state.targetLat = Math.max(-65, Math.min(65, rawLat));
     }
     function toggleFullscreen() {
       const el = document.getElementById('viewer-container');
@@ -1458,17 +1489,53 @@
     })();
 
     let lightboxIndex = 0;
-    let lbDragging = false, lbStartX = 0, lbDeltaX = 0;
+    let lbZoom = 1, lbPanX = 0, lbPanY = 0;
+    let lbDragging = false, lbStartX = 0, lbStartY = 0, lbDeltaX = 0, lbDeltaY = 0;
+
+    function applyLightboxTransform(smooth = false) {
+      const img = document.getElementById('lightbox-img');
+      if (!img) return;
+      img.style.transition = smooth ? 'transform 0.18s ease-out' : 'none';
+      img.style.transform = `translate(${lbPanX}px, ${lbPanY}px) scale(${lbZoom})`;
+    }
+
+    function adjustLightboxZoom(delta) {
+      lbZoom = Math.max(1, Math.min(4, Number((lbZoom + delta).toFixed(2))));
+      if (lbZoom === 1) { lbPanX = 0; lbPanY = 0; }
+      applyLightboxTransform(true);
+    }
+
+    async function downloadCurrentRender() {
+      const items = window._clientGalleryItems || [];
+      const item = items[lightboxIndex];
+      if (!item?.url) return;
+      try {
+        const res = await fetch(item.url);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${item.name || 'render-' + (lightboxIndex + 1)}.jpg`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('Download iniciado.');
+      } catch {
+        window.open(item.url, '_blank');
+      }
+    }
 
     function renderLightboxSlide() {
       const items = window._clientGalleryItems || [];
       if (!items.length) return;
       lightboxIndex = ((lightboxIndex % items.length) + items.length) % items.length;
       const item = items[lightboxIndex];
+      lbZoom = 1; lbPanX = 0; lbPanY = 0;
       const img = document.getElementById('lightbox-img');
-      img.style.transition = 'none';
-      img.style.transform = 'translateX(0px)';
       img.src = item.url;
+      img.setAttribute('alt', item.name || 'Render');
+      applyLightboxTransform(false);
       document.getElementById('lightbox-caption').textContent = `${lightboxIndex + 1} / ${items.length}${item.name ? ' • ' + item.name : ''}`;
     }
 
@@ -1481,9 +1548,8 @@
 
     function closeLightbox() {
       lbDragging = false;
-      lbDeltaX = 0;
-      const img = document.getElementById('lightbox-img');
-      if (img) { img.style.transform = 'translateX(0px)'; }
+      lbDeltaX = 0; lbDeltaY = 0; lbZoom = 1; lbPanX = 0; lbPanY = 0;
+      applyLightboxTransform(false);
       document.getElementById('lightbox').classList.add('hidden');
     }
 
