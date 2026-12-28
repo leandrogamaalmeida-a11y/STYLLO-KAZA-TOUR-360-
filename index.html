@@ -105,10 +105,16 @@
           <span class="font-serif text-lg sm:text-2xl text-gold-400 font-semibold tracking-wide">(Tour 360°)</span>
         </div>
 
-        <button onclick="openNewProjectModal()" class="inline-flex items-center gap-2 bg-gold-500 hover:bg-gold-400 text-obsidian font-semibold px-4 sm:px-5 py-2.5 rounded-xl transition text-sm">
-          <i data-lucide="plus" class="w-4 h-4"></i>
-          <span>Novo Cliente / Projeto</span>
-        </button>
+        <div class="flex items-center gap-2">
+          <button onclick="copyPortalLoginLink()" class="inline-flex items-center gap-2 bg-white/5 hover:bg-white/10 border border-white/10 text-stone-200 font-medium px-3.5 sm:px-4 py-2.5 rounded-xl transition text-xs sm:text-sm" title="Copiar link único da tela de login para todos os clientes">
+            <i data-lucide="link-2" class="w-4 h-4 text-gold-500"></i>
+            <span class="hidden sm:inline">Link Único (Login)</span>
+          </button>
+          <button onclick="openNewProjectModal()" class="inline-flex items-center gap-2 bg-gold-500 hover:bg-gold-400 text-obsidian font-semibold px-4 sm:px-5 py-2.5 rounded-xl transition text-sm">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span>Novo Cliente / Projeto</span>
+          </button>
+        </div>
       </div>
     </header>
 
@@ -780,7 +786,13 @@
       if (!p) return;
       const url = `${window.location.origin}${window.location.pathname}?tour=${p.slug}`;
       navigator.clipboard?.writeText(url).catch(() => {});
-      showToast('Link copiado.');
+      showToast('Link do projeto copiado.');
+    }
+
+    function copyPortalLoginLink() {
+      const url = `${window.location.origin}${window.location.pathname}?login=1`;
+      navigator.clipboard?.writeText(url).catch(() => {});
+      showToast('Link único de login copiado.');
     }
 
     // ==================== THREE.JS VIEWER ====================
@@ -1281,7 +1293,9 @@
       const user = document.getElementById('login-user').value.trim();
       const pass = document.getElementById('login-pass').value.trim();
       const slug = new URLSearchParams(window.location.search).get('tour');
-      const project = projects.find(p => p.slug === slug && p.active !== false && p.login === user && p.password === pass);
+      const project = slug
+        ? projects.find(p => p.slug === slug && p.active !== false && p.login === user && p.password === pass)
+        : projects.find(p => p.active !== false && p.login === user && p.password === pass);
       if (!project) return document.getElementById('login-error').classList.remove('hidden');
       document.getElementById('login-error').classList.add('hidden');
       isAdminPreview = false;
@@ -1416,12 +1430,18 @@
       const localProjects = await loadProjectsFromDB();
       const cloudProjects = await loadProjectsFromCloud();
       projects = (cloudProjects && cloudProjects.length) ? cloudProjects : localProjects;
-      const tourSlug = new URLSearchParams(window.location.search).get('tour');
+      const params = new URLSearchParams(window.location.search);
+      const tourSlug = params.get('tour');
+      const isUniversalLogin = params.has('login') || params.get('portal') === 'cliente';
       if (tourSlug) {
         document.getElementById('admin-view').classList.add('hidden');
         document.getElementById('login-view').classList.remove('hidden');
         const found = projects.find(p => p.slug === tourSlug);
-        if (found) document.getElementById('login-project-subtitle').textContent = found.projectName;
+        document.getElementById('login-project-subtitle').textContent = found ? found.projectName : 'Informe seu login e senha para acessar seu projeto.';
+      } else if (isUniversalLogin) {
+        document.getElementById('admin-view').classList.add('hidden');
+        document.getElementById('login-view').classList.remove('hidden');
+        document.getElementById('login-project-subtitle').textContent = 'Informe seu login e senha para acessar seu projeto.';
       } else {
         renderProjects();
       }
