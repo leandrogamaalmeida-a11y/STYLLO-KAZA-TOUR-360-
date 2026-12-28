@@ -407,7 +407,7 @@
     // Cole sua Project URL e anon key abaixo para sincronizar projetos entre notebook, celular e tablet.
     const SUPABASE_URL = '';
     const SUPABASE_ANON_KEY = '';
-    const SUPABASE_BUCKET = 'styllokaza-media';
+    const SUPABASE_BUCKET = 'tour-media';
     const SUPABASE_TABLE = 'styllokaza_projects';
     let supaClient = null;
     if (window.supabase && SUPABASE_URL && SUPABASE_ANON_KEY) {
@@ -1428,7 +1428,17 @@
     (async function init() {
       lucide.createIcons();
       const localProjects = await loadProjectsFromDB();
-      const cloudProjects = await loadProjectsFromCloud();
+      let cloudProjects = await loadProjectsFromCloud();
+      if (supaClient && localProjects.length) {
+        const cloudIds = new Set((cloudProjects || []).map(p => p.id));
+        const missingLocal = localProjects.filter(p => !cloudIds.has(p.id));
+        if (missingLocal.length) {
+          for (const lp of missingLocal) {
+            await syncProjectToCloud(lp);
+          }
+          cloudProjects = await loadProjectsFromCloud();
+        }
+      }
       projects = (cloudProjects && cloudProjects.length) ? cloudProjects : localProjects;
       const params = new URLSearchParams(window.location.search);
       const tourSlug = params.get('tour');
