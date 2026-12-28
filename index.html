@@ -1066,9 +1066,31 @@
       dom.addEventListener('mousedown', (e) => onDown(e.clientX, e.clientY));
       window.addEventListener('mousemove', (e) => onMove(e.clientX, e.clientY));
       window.addEventListener('mouseup', onUp);
-      dom.addEventListener('touchstart', (e) => onDown(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
-      dom.addEventListener('touchmove', (e) => onMove(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
-      dom.addEventListener('touchend', onUp);
+      let pinchStartDist = 0, pinchStartFov = 62;
+      const getTouchDist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+      dom.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+          state.isDragging = false;
+          pinchStartDist = getTouchDist(e.touches);
+          pinchStartFov = state.camera.fov;
+        } else if (e.touches.length === 1) {
+          onDown(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, { passive: true });
+      dom.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 2 && pinchStartDist > 0) {
+          const dist = getTouchDist(e.touches);
+          const scale = pinchStartDist / Math.max(10, dist);
+          state.camera.fov = Math.max(30, Math.min(85, pinchStartFov * scale));
+          state.camera.updateProjectionMatrix();
+        } else if (e.touches.length === 1) {
+          onMove(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, { passive: true });
+      dom.addEventListener('touchend', (e) => {
+        if (e.touches.length < 2) pinchStartDist = 0;
+        onUp(e);
+      });
       dom.addEventListener('wheel', (e) => { state.camera.fov = Math.max(40, Math.min(78, state.camera.fov + e.deltaY * 0.04)); state.camera.updateProjectionMatrix(); }, { passive: true });
 
       const onResize = () => { if (containerEl.clientWidth && containerEl.clientHeight) state.renderer.setSize(containerEl.clientWidth, containerEl.clientHeight); };
@@ -1275,17 +1297,33 @@
       document.getElementById('client-project-name').textContent = project.projectName;
       document.getElementById('client-name-label').textContent = project.clientName;
 
+      const hasScenes = Boolean(project.scenes && project.scenes.length > 0);
+      const tourBtn = document.getElementById('tab-tour-btn');
+      const galleryBtn = document.getElementById('tab-gallery-btn');
+      if (tourBtn) tourBtn.classList.toggle('hidden', !hasScenes);
+
       if (clientViewer) clientViewer.dispose();
-      clientViewer = createPanoramaViewer(document.getElementById('viewer-container'), document.getElementById('hotspots-layer'), null, true);
-      if (project.scenes?.length) loadClientScene(project.scenes[0].id);
+      if (hasScenes) {
+        clientViewer = createPanoramaViewer(document.getElementById('viewer-container'), document.getElementById('hotspots-layer'), null, true);
+        loadClientScene(project.scenes[0].id);
+        switchClientTab('tour');
+      } else {
+        clientViewer = null;
+        switchClientTab('gallery');
+      }
 
       const galleryItems = (project.renders || []).map(r => ({
         url: r.blob ? URL.createObjectURL(r.blob) : (r.imageUrl || ''),
-        name: r.name || ''
+        name: (r.name || '').replace(/\.[^.]+$/, '')
       }));
       window._clientGalleryItems = galleryItems;
       document.getElementById('client-gallery-grid').innerHTML = galleryItems.map((item, idx) => `
-        <div onclick="openLightbox(${idx})" class="cursor-zoom-in rounded-2xl overflow-hidden border border-white/10 bg-surface aspect-video"><img src="${item.url}" class="w-full h-full object-cover" /></div>
+        <div onclick="openLightbox(${idx})" class="cursor-zoom-in rounded-2xl overflow-hidden border border-white/10 bg-surface flex flex-col">
+          <div class="aspect-video w-full overflow-hidden">
+            <img src="${item.url}" class="w-full h-full object-cover" />
+          </div>
+          <p class="px-3 py-2 text-xs text-stone-300 text-center truncate">${item.name || 'Render ' + (idx + 1)}</p>
+        </div>
       `).join('');
       lucide.createIcons();
     }
@@ -1307,6 +1345,20 @@
       const isTour = tab === 'tour';
       document.getElementById('client-tour-tab').classList.toggle('hidden', !isTour);
       document.getElementById('client-gallery-tab').classList.toggle('hidden', isTour);
+      const tourBtn = document.getElementById('tab-tour-btn');
+      const galleryBtn = document.getElementById('tab-gallery-btn');
+      if (tourBtn) {
+        tourBtn.classList.toggle('bg-gold-500', isTour);
+        tourBtn.classList.toggle('text-obsidian', isTour);
+        tourBtn.classList.toggle('bg-white/5', !isTour);
+        tourBtn.classList.toggle('text-stone-300', !isTour);
+      }
+      if (galleryBtn) {
+        galleryBtn.classList.toggle('bg-gold-500', !isTour);
+        galleryBtn.classList.toggle('text-obsidian', !isTour);
+        galleryBtn.classList.toggle('bg-white/5', isTour);
+        galleryBtn.classList.toggle('text-stone-300', isTour);
+      }
       if (isTour && clientViewer) clientViewer.resize();
     }
 
