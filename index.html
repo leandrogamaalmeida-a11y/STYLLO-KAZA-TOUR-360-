@@ -415,7 +415,6 @@
     const ACCESS_LOG_KEY = 'styllokaza_access_logs_v1';
 
     // === SINCRONIZAÇÃO NA NUVEM (SUPABASE) ===
-    // Cole sua Project URL e anon key abaixo para sincronizar projetos entre notebook, celular e tablet.
     const SUPABASE_URL = 'https://kjdqbrdmofojnblfktfb.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_JOu3GkITsmtcqByTJfrgag_uxh1xcXI';
     const SUPABASE_BUCKET = 'tour-media';
@@ -870,8 +869,6 @@
           const imgW = texture.image?.width || 2;
           const imgH = texture.image?.height || 1;
           const aspect = imgW / imgH;
-          // Se a imagem não for exatamente 2:1 (ex.: recortada no topo/base), compensa o mapeamento vertical
-          // para não puxar o teto/LED em direção ao polo (efeito de bico/boleado).
           const vScale = aspect > 2.01 ? (aspect / 2.0) : 1.0;
 
           const material = new THREE.ShaderMaterial({
@@ -895,13 +892,10 @@
               varying vec3 vWorldDirection;
               void main() {
                 vec3 dir = normalize(vWorldDirection);
-                // Projeção equiretangular exata por pixel (mantém o LED do teto reto)
                 float u = atan(dir.z, dir.x) / (2.0 * PI) + 0.5;
                 float lat = asin(clamp(dir.y, -1.0, 1.0));
                 float v = (lat / PI) * uVScale + 0.5;
-                // Evita o efeito de "buraco/redemoinho" no piso limitando apenas a borda inferior (nadir)
-                float vSafe = v < 0.08 ? 0.08 + (v - 0.08) * 0.2 : v;
-                vec2 uv = vec2(fract(u), clamp(vSafe, 0.002, 0.998));
+                vec2 uv = vec2(fract(u), clamp(v, 0.001, 0.999));
                 gl_FragColor = texture2D(tEquirect, uv);
               }
             `
@@ -1045,7 +1039,7 @@
         state.rafId = requestAnimationFrame(animate);
         state.lon += (state.targetLon - state.lon) * 0.12;
         state.lat += (state.targetLat - state.lat) * 0.12;
-        state.lat = Math.max(-65, Math.min(65, state.lat));
+        state.lat = Math.max(-52, Math.min(52, state.lat));
         const phi = THREE.MathUtils.degToRad(90 - state.lat), theta = THREE.MathUtils.degToRad(state.lon);
         state.camera.up.set(0, 1, 0);
         state.camera.lookAt(500 * Math.sin(phi) * Math.cos(theta), 500 * Math.cos(phi), 500 * Math.sin(phi) * Math.sin(theta));
@@ -1392,7 +1386,7 @@
     function enableGyro() {
       if (!clientViewer || clientViewer.state.gyroEnabled) return;
       const activate = () => {
-        _lastGyroAlpha = null;
+        _lastGyroAlpha = null; _gyroSmoothBeta = null; _lastGyroTime = 0;
         clientViewer.state.gyroEnabled = true;
         document.getElementById('btn-gyro').classList.add('text-gold-400');
         window.addEventListener('deviceorientation', handleOrientation);
@@ -1418,30 +1412,48 @@
     function toggleGyroListener() {
       clientViewer.state.gyroEnabled = !clientViewer.state.gyroEnabled;
       document.getElementById('btn-gyro').classList.toggle('text-gold-400', clientViewer.state.gyroEnabled);
-      if (clientViewer.state.gyroEnabled) { _lastGyroAlpha = null; window.addEventListener('deviceorientation', handleOrientation); }
+      if (clientViewer.state.gyroEnabled) { _lastGyroAlpha = null; _gyroSmoothBeta = null; _lastGyroTime = 0; window.addEventListener('deviceorientation', handleOrientation); }
       else window.removeEventListener('deviceorientation', handleOrientation);
     }
     let _lastGyroAlpha = null;
+    let _gyroSmoothBeta = null;
+    let _lastGyroTime = 0;
+
     function handleOrientation(e) {
       if (!clientViewer?.state.gyroEnabled || e.alpha === null || e.beta === null) return;
-      // Desenrola o ângulo alpha (0° <-> 360°) para evitar giros bruscos
+      const now = performance.now();
+      if (now - _lastGyroTime < 30) return;
+      _lastGyroTime = now;
+
       let alpha = e.alpha;
+      let beta = e.beta;
+
       if (_lastGyroAlpha === null) {
         _lastGyroAlpha = alpha;
-      } else {
-        let delta = alpha - _lastGyroAlpha;
-        if (delta > 180) delta -= 360;
-        if (delta < -180) delta += 360;
-        // Ignora picos irreais do sensor
-        if (Math.abs(delta) < 45) {
-          clientViewer.state.targetLon -= delta;
-        }
-        _lastGyroAlpha = alpha;
+        _gyroSmoothBeta = beta;
+        return;
       }
-      // Mapeia beta com suavidade e trava nos polos (-65° a +65°)
+
+      let dAlpha = alpha - _lastGyroAlpha;
+      if (dAlpha > 180) dAlpha -= 360;
+      if (dAlpha < -180) dAlpha += 360;
+
+      if (Math.abs(dAlpha) < 0.35) dAlpha = 0;
+      if (Math.abs(dAlpha) > 35) {
+        _lastGyroAlpha = alpha;
+        return;
+      }
+
+      _lastGyroAlpha = alpha;
+      _gyroSmoothBeta += (beta - _gyroSmoothBeta) * 0.25;
+
+      clientViewer.state.targetLon -= dAlpha * 0.85;
+
       const screenAngle = (window.screen?.orientation?.angle ?? window.orientation ?? 0);
-      let rawLat = (screenAngle === 90 || screenAngle === -90) ? (Math.abs(e.gamma ?? 0) - 90) : (e.beta - 90);
-      clientViewer.state.targetLat = Math.max(-65, Math.min(65, rawLat));
+      let rawLat = (screenAngle === 90 || screenAngle === -90)
+        ? (Math.abs(e.gamma ?? 0) - 90)
+        : (_gyroSmoothBeta - 90);
+      clientViewer.state.targetLat = Math.max(-52, Math.min(52, rawLat));
     }
     function toggleFullscreen() {
       const el = document.getElementById('viewer-container');
